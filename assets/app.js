@@ -242,8 +242,11 @@ function homeScreen() {
   ).join('');
   return `
     <section class="hero">
-      <span class="badge">${icon('shield', 14, 2.2)} ${t('heroBadge')}</span>
-      <h1 class="h1" style="margin-top:12px">${esc(t('heroTitle'))}</h1>
+      <div class="hero-img">
+        <img src="/assets/hero.webp" alt="" width="1024" height="640" decoding="async" fetchpriority="high" />
+        <span class="badge">${icon('shield', 14, 2.2)} ${t('heroBadge')}</span>
+      </div>
+      <h1 class="h1">${esc(t('heroTitle'))}</h1>
       <p>${t('heroText')}</p>
       <div class="features">
         <div class="feature">${icon('measure', 20)}${t('f1')}</div>

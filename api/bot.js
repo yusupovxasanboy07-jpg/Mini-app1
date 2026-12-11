@@ -29,14 +29,12 @@ export default async function handler(req, res) {
     : `👋 Assalomu alaykum, <b>${escape(msg.from?.first_name)}</b>!\n\n<b>${escape(BRAND.name)}</b> — professional suvoq işlari.\n\nPastdagi tugmani bosing, xizmatni tanlang va ariza qoldiring — usta siz bilan boğlanib, bepul ölçab beradi.`;
 
   try {
-    await tg('sendMessage', {
-      chat_id: msg.chat.id,
-      text,
-      parse_mode: 'HTML',
-      reply_markup: {
-        inline_keyboard: [[{ text: ru ? '🧱 Вызвать мастера' : '🧱 Usta çaqiriş', web_app: { url } }]],
-      },
-    });
+    const reply_markup = {
+      inline_keyboard: [[{ text: ru ? '🧱 Вызвать мастера' : '🧱 Usta çaqiriş', web_app: { url } }]],
+    };
+    // welcome with the master's picture; fall back to plain text if the photo can't be sent
+    await tg('sendPhoto', { chat_id: msg.chat.id, photo: `${url}/assets/usta.jpg`, caption: text, parse_mode: 'HTML', reply_markup })
+      .catch(() => tg('sendMessage', { chat_id: msg.chat.id, text, parse_mode: 'HTML', reply_markup }));
   } catch (e) {
     console.error(e);
   }
