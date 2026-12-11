@@ -1,0 +1,8 @@
+{
+  "name": "suvoq-pro-mini-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Suvoq Pro — Telegram Mini App: suvoq ishlariga ariza qabul qilish",
+  "engines": { "node": ">=20" }
+}

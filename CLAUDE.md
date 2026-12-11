@@ -1,0 +1,61 @@
+# Suvoq Pro — Telegram Mini App
+
+Suvoq ishlariga ariza qabul qiluvchi Telegram Mini App. Mijoz xizmatni, maydonni va aloqa
+ma'lumotlarini kiritadi, ariza admin Telegramiga bot orqali keladi. Tillar: o'zbek va rus.
+Ilova Telegram mavzusiga (yorug'/qorong'i) moslashadi. To'lov qismi yo'q.
+
+Egasi dasturchi emas: unga hamma narsani oddiy o'zbek tilida va qadamma-qadam tushuntiring.
+
+## Loyiha ma'lumotlari
+
+- **Vercel loyiha nomi:** `suvoq-pro`
+- **Production manzil:** https://suvoq-pro.vercel.app (deploydan keyin aniq manzilni tekshiring)
+- **Bot:** [@suvoq_pro_bot](https://t.me/suvoq_pro_bot)
+- Framework yo'q: statik `index.html` va `assets/`, serverless funksiyalar `api/` ichida (Node 20+, ESM). Bog'liqliklar (`npm install`) talab qilinmaydi.
+
+## Fayllar
+
+| Fayl | Vazifasi |
+|---|---|
+| `assets/config.js` | **Narxlar, xizmatlar, brend nomi, telefon, hudud.** Narx o'zgarsa, faqat shu fayl tahrirlanadi. |
+| `assets/i18n.js` | Ilovadagi barcha matnlar (uz/ru) |
+| `assets/app.js`, `assets/app.css`, `index.html` | Ilovaning interfeysi |
+| `api/order.js` | `POST /api/order`: initData'ni HMAC bilan tekshiradi, arizani `ADMIN_CHAT_ID` ga yuboradi, mijozga tasdiq yuboradi |
+| `api/bot.js` | Telegram webhook (`/api/bot`): `/start` ga "Usta chaqirish" tugmasi bilan javob beradi |
+| `api/_lib/telegram.js` | Bot API yordamchilari, initData tekshiruvi, webhook secret (`BOT_TOKEN` dan hosil qilinadi) |
+| `scripts/setup-bot.mjs` | Botga webhook, menyu tugmasi, buyruqlar va tavsifni o'rnatadi |
+| `QOLLANMA.md` | Egasi uchun o'zbekcha qo'llanma |
+
+## Muhit o'zgaruvchilari (Vercel → Production)
+
+- `BOT_TOKEN`: @BotFather bergan bot tokeni. **Hech qachon git'ga commit qilinmaydi.**
+- `ADMIN_CHAT_ID`: arizalar boradigan Telegram chat ID. Egasi botga `/start` bosgach, webhook o'rnatilishidan **oldin** `getUpdates` orqali olinadi.
+- `APP_URL` (ixtiyoriy): ilovaning ommaviy manzili. Berilmasa, so'rov hostidan olinadi.
+
+## Deploy tartibi
+
+`VERCEL_TOKEN` muhitda bo'lishi kerak. Sessiya proksisi `api.vercel.com` uchun network secret orqali tokenni o'zi qo'shsa, `VERCEL_TOKEN` ga istalgan soxta qiymat bersa bo'ladi.
+Tarmoq ruxsati kerak bo'lgan hostlar: `api.vercel.com`, `vercel.com`, `api.telegram.org` (cloud muhit nomi: `Mini-app1`).
+
+1. Loyihani bog'lash (faqat birinchi marta):
+   ```bash
+   npx vercel link --yes --project suvoq-pro --token "$VERCEL_TOKEN"
+   ```
+2. Muhit o'zgaruvchilarini qo'shish (faqat birinchi marta yoki o'zgarganda):
+   ```bash
+   printf '%s' "$BOT_TOKEN" | npx vercel env add BOT_TOKEN production --token "$VERCEL_TOKEN"
+   printf '%s' "$ADMIN_CHAT_ID" | npx vercel env add ADMIN_CHAT_ID production --token "$VERCEL_TOKEN"
+   ```
+3. Production'ga deploy:
+   ```bash
+   npx vercel deploy --prod --yes --token "$VERCEL_TOKEN"
+   ```
+4. Botni ulash (birinchi marta yoki manzil o'zgarganda):
+   ```bash
+   BOT_TOKEN="$BOT_TOKEN" APP_URL="https://suvoq-pro.vercel.app" node scripts/setup-bot.mjs
+   ```
+5. Tekshirish: `https://suvoq-pro.vercel.app` ochiladi. `POST /api/order` initData'siz `401` qaytaradi. Botda `/start` bosilganda tugma chiqadi.
+
+## Mahalliy sinov
+
+`python3 -m http.server` bilan statik fayllarni ochib, `window.Telegram.WebApp` ni soxta obyekt bilan almashtirib, Playwright orqali tekshirish mumkin. Telegramdan tashqarida ariza yuborilmaydi (`errOutside`).
