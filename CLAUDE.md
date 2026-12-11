@@ -34,6 +34,19 @@ Egasi dasturchi emas: unga hamma narsani oddiy o'zbek tilida va qadamma-qadam tu
 
 ## Deploy tartibi
 
+**Asosiy usul (hozir ishlatiladi):** Vercel'dagi `suvoq-pro` loyihasi GitHub'dagi `yusupovxasanboy07-jpg/Mini-app1`
+repozitoriyga ulangan. **`main` tarmog'iga push qilish production'ga avtomatik deploy qiladi.**
+Ish tarmog'ida commit qiling, so'ng egasining ruxsati bilan `main` ga push qiling:
+
+```bash
+git push origin HEAD:main
+```
+
+Deploy holatini tekshirish: `gh api repos/yusupovxasanboy07-jpg/Mini-app1/commits/main/status` (Vercel statusi).
+Bot sozlamalari (webhook, menyu tugmasi) manzil o'zgarmasa qayta o'rnatilmaydi.
+
+### CLI orqali deploy (Vercel tokeni bo'lsa)
+
 `VERCEL_TOKEN` muhitda bo'lishi kerak. Sessiya proksisi `api.vercel.com` uchun network secret orqali tokenni o'zi qo'shsa, `VERCEL_TOKEN` ga istalgan soxta qiymat bersa bo'ladi.
 Tarmoq ruxsati kerak bo'lgan hostlar: `api.vercel.com`, `vercel.com`, `api.telegram.org` (cloud muhit nomi: `Mini-app1`).
 
