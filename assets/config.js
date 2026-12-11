@@ -6,9 +6,9 @@
 export const BRAND = {
   name: 'Suvoq Pro',
   // Telefon raqam (bo'sh qoldirilsa "Qo'ng'iroq qilish" tugmasi ko'rinmaydi)
-  phone: '',
+  phone: '+998 90 719 71 17',
   // Ish hududi
-  city: { uz: "Toshkent va viloyat", ru: 'Ташкент и область' },
+  city: { uz: 'Xorazm va boshqa viloyatlar', ru: 'Хорезм и другие регионы' },
   currency: { uz: "so'm", ru: 'сум' },
 };
 
