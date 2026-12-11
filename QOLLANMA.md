@@ -71,6 +71,15 @@ Men `assets/config.js` faylini o'zgartiraman va ilovani qayta joylayman. Botdagi
 
 ---
 
+## Arizalar ikki kishiga kelishi (masalan, botni sotganda)
+
+1. Ikkinchi odam botga `/id` deb yozadi va bot unga ID raqamini yuboradi.
+2. Vercel'da **suvoq-pro → Settings → Environment Variables** sahifasini oching va `ADMIN_CHAT_ID` yonidagi **⋯ → Edit** ni bosing.
+3. Qiymatni ikkala raqamni vergul bilan ajratib yozing, masalan: `5075000953,123456789`. Keyin **Save** ni bosing.
+4. **Deployments** → eng yuqori qatordagi **⋯** → **Redeploy** ni bosing.
+
+Yoki shunchaki menga yangi ID raqamni yuboring, qolganini qilish yo'lini ko'rsataman.
+
 ## Muammo bo'lsa
 
 | Belgi | Sabab va yechim |

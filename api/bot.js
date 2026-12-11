@@ -12,6 +12,16 @@ export default async function handler(req, res) {
   const msg = update.message;
   if (!msg || msg.chat?.type !== 'private') return res.status(200).send('ok');
 
+  // /id — shows the user's Telegram ID (needed to add a new admin to ADMIN_CHAT_ID)
+  if (/^\/id\b/.test(msg.text || '')) {
+    await tg('sendMessage', {
+      chat_id: msg.chat.id,
+      text: `🆔 Sizning Telegram ID raqamingiz / Ваш Telegram ID:\n\n<code>${msg.chat.id}</code>`,
+      parse_mode: 'HTML',
+    }).catch((e) => console.error(e));
+    return res.status(200).send('ok');
+  }
+
   const ru = msg.from?.language_code === 'ru';
   const url = appUrl(req);
   const text = ru

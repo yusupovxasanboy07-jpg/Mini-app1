@@ -57,19 +57,24 @@ export default async function handler(req, res) {
 
   const buttons = [[{ text: "✉️ Mijozga yoziş", url: `tg://user?id=${user.id}` }]];
 
-  try {
-    await tg('sendMessage', {
-      chat_id: process.env.ADMIN_CHAT_ID,
-      text,
-      parse_mode: 'HTML',
-      link_preview_options: { is_disabled: true },
-      reply_markup: { inline_keyboard: buttons },
-    }).catch(() =>
-      // some clients reject tg:// buttons — retry without the button
-      tg('sendMessage', { chat_id: process.env.ADMIN_CHAT_ID, text, parse_mode: 'HTML' })
-    );
-  } catch (e) {
-    console.error('admin notify failed', e);
+  // ADMIN_CHAT_ID may hold several IDs separated by commas: every admin gets the order
+  const admins = process.env.ADMIN_CHAT_ID.split(',').map((s) => s.trim()).filter(Boolean);
+  const results = await Promise.allSettled(
+    admins.map((chat_id) =>
+      tg('sendMessage', {
+        chat_id,
+        text,
+        parse_mode: 'HTML',
+        link_preview_options: { is_disabled: true },
+        reply_markup: { inline_keyboard: buttons },
+      }).catch(() =>
+        // some clients reject tg:// buttons — retry without the button
+        tg('sendMessage', { chat_id, text, parse_mode: 'HTML' })
+      )
+    )
+  );
+  results.forEach((r, i) => r.status === 'rejected' && console.error('admin notify failed', admins[i], r.reason));
+  if (!results.some((r) => r.status === 'fulfilled')) {
     return res.status(502).json({ ok: false, error: 'notify failed' });
   }
 

@@ -29,7 +29,7 @@ Egasi dasturchi emas: unga hamma narsani oddiy o'zbek tilida va qadamma-qadam tu
 ## Muhit o'zgaruvchilari (Vercel → Production)
 
 - `BOT_TOKEN`: @BotFather bergan bot tokeni. **Hech qachon git'ga commit qilinmaydi.**
-- `ADMIN_CHAT_ID`: arizalar boradigan Telegram chat ID. Egasi botga `/start` bosgach, webhook o'rnatilishidan **oldin** `getUpdates` orqali olinadi.
+- `ADMIN_CHAT_ID`: arizalar boradigan Telegram chat ID. **Bir nechta ID vergul bilan** berilishi mumkin (`5075000953,123456789`) — ariza hammasiga boradi. Yangi admin o'z ID'sini botga `/id` yozib biladi. Egasi botga `/start` bosgach, webhook o'rnatilishidan **oldin** `getUpdates` orqali olinadi.
 - Diagnostika: `POST /api/order` bo'sh body bilan `500 server not configured` qaytarsa — qiymatlardan biri Production'da yo'q; `401 unauthorized` — hammasi joyida.
 - `APP_URL` (ixtiyoriy): ilovaning ommaviy manzili. Berilmasa, so'rov hostidan olinadi.
 
