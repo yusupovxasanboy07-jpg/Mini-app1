@@ -30,6 +30,7 @@ Egasi dasturchi emas: unga hamma narsani oddiy o'zbek tilida va qadamma-qadam tu
 
 - `BOT_TOKEN`: @BotFather bergan bot tokeni. **Hech qachon git'ga commit qilinmaydi.**
 - `ADMIN_CHAT_ID`: arizalar boradigan Telegram chat ID. Egasi botga `/start` bosgach, webhook o'rnatilishidan **oldin** `getUpdates` orqali olinadi.
+- Diagnostika: `POST /api/order` bo'sh body bilan `500 server not configured` qaytarsa — qiymatlardan biri Production'da yo'q; `401 unauthorized` — hammasi joyida.
 - `APP_URL` (ixtiyoriy): ilovaning ommaviy manzili. Berilmasa, so'rov hostidan olinadi.
 
 ## Deploy tartibi
