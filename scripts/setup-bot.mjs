@@ -17,10 +17,10 @@ const call = async (m, p) => {
 };
 
 await call('setWebhook', { url: `${URL_}/api/bot`, secret_token: secret, allowed_updates: ['message'], drop_pending_updates: true });
-await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Usta chaqirish', web_app: { url: URL_ } } });
-await call('setMyCommands', { commands: [{ command: 'start', description: 'Usta chaqirish / ariza qoldirish' }] });
+await call('setChatMenuButton', { menu_button: { type: 'web_app', text: 'Usta çaqiriş', web_app: { url: URL_ } } });
+await call('setMyCommands', { commands: [{ command: 'start', description: 'Usta çaqiriş / ariza qoldiriş' }] });
 await call('setMyCommands', { language_code: 'ru', commands: [{ command: 'start', description: 'Вызвать мастера / оставить заявку' }] });
-await call('setMyShortDescription', { short_description: "Professional suvoq ishlari. 1 daqiqada ariza qoldiring — usta bepul o'lchab beradi." });
+await call('setMyShortDescription', { short_description: "Professional suvoq işlari. 1 daqiqada ariza qoldiring — usta bepul ölçab beradi." });
 await call('setMyShortDescription', { language_code: 'ru', short_description: 'Профессиональные штукатурные работы. Заявка за 1 минуту — бесплатный замер.' });
-await call('setMyDescription', { description: "🧱 Suvoq Pro — gipsli, sementli, dekorativ suvoq va shpaklyovka ishlari.\n\n✅ Bepul o'lchov\n✅ Ish kafolati\n✅ Toza ishlash\n\n«Start» tugmasini bosing va ariza qoldiring!" });
+await call('setMyDescription', { description: "🧱 Suvoq Pro — gipsli, sementli, dekorativ suvoq va şpaklyovka işlari.\n\n✅ Bepul ölçov\n✅ Iş kafolati\n✅ Toza işlaş\n\n«Start» tugmasini bosing va ariza qoldiring!" });
 await call('setMyDescription', { language_code: 'ru', description: '🧱 Suvoq Pro — гипсовая, цементная, декоративная штукатурка и шпаклёвка.\n\n✅ Бесплатный замер\n✅ Гарантия\n✅ Чистая работа\n\nНажмите «Старт» и оставьте заявку!' });

@@ -1,9 +1,9 @@
 import { BRAND, SHOW_PRICES, findService, formatMoney } from '../assets/config.js';
 import { tg, esc, verifyInitData, BOT_TOKEN } from './_lib/telegram.js';
 
-const SURFACE = { wall: 'Devor', ceiling: 'Shift', both: 'Devor + shift', facade: 'Fasad' };
-const WHEN = { today: 'Bugun', tomorrow: 'Ertaga', week: 'Shu hafta', agree: 'Kelishiladi' };
-const TIME = { morning: 'ertalab', afternoon: 'tushdan keyin', evening: 'kechqurun' };
+const SURFACE = { wall: 'Devor', ceiling: 'Şift', both: 'Devor + şift', facade: 'Fasad' };
+const WHEN = { today: 'Bugun', tomorrow: 'Ertaga', week: 'Şu hafta', agree: 'Kelişiladi' };
+const TIME = { morning: 'ertalab', afternoon: 'tuşdan keyin', evening: 'keçqurun' };
 
 const str = (v, max) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 
@@ -41,8 +41,8 @@ export default async function handler(req, res) {
     `🧱 <b>Yangi ariza #${id}</b>`,
     '',
     `🛠 <b>Xizmat:</b> ${esc(service.name.uz)}`,
-    `📐 <b>Maydon:</b> ${area == null ? "o'lchash kerak" : `${area} m²`} · ${SURFACE[body.surface] || '—'}`,
-    SHOW_PRICES ? `💰 <b>Taxminiy narx:</b> ${sum == null ? "o'lchovdan keyin" : `${formatMoney(sum)} ${cur}`}` : null,
+    `📐 <b>Maydon:</b> ${area == null ? "ölçaş kerak" : `${area} m²`} · ${SURFACE[body.surface] || '—'}`,
+    SHOW_PRICES ? `💰 <b>Taxminiy narx:</b> ${sum == null ? "ölçovdan keyin" : `${formatMoney(sum)} ${cur}`}` : null,
     '',
     `👤 <b>Ism:</b> ${esc(name)}`,
     `📞 <b>Telefon:</b> ${esc(phone)}`,
@@ -55,7 +55,7 @@ export default async function handler(req, res) {
     .filter((l) => l !== null)
     .join('\n');
 
-  const buttons = [[{ text: "✉️ Mijozga yozish", url: `tg://user?id=${user.id}` }]];
+  const buttons = [[{ text: "✉️ Mijozga yoziş", url: `tg://user?id=${user.id}` }]];
 
   try {
     await tg('sendMessage', {
@@ -79,7 +79,7 @@ export default async function handler(req, res) {
       ? `✅ <b>Заявка #${id} принята!</b>\n\n${esc(service.name.ru)}${area ? `, ${area} м²` : ''}\nМастер скоро свяжется с вами по номеру ${esc(phone)}.`
       : lang === 'uzc'
       ? `✅ <b>#${id} рақамли аризангиз қабул қилинди!</b>\n\n${esc(service.name.uzc)}${area ? `, ${area} m²` : ''}\nУста тез орада ${esc(phone)} рақами орқали сиз билан боғланади.`
-      : `✅ <b>#${id} raqamli arizangiz qabul qilindi!</b>\n\n${esc(service.name.uz)}${area ? `, ${area} m²` : ''}\nUsta tez orada ${esc(phone)} raqami orqali siz bilan bog'lanadi.`;
+      : `✅ <b>#${id} raqamli arizangiz qabul qilindi!</b>\n\n${esc(service.name.uz)}${area ? `, ${area} m²` : ''}\nUsta tez orada ${esc(phone)} raqami orqali siz bilan boğlanadi.`;
   await tg('sendMessage', { chat_id: user.id, text: confirm, parse_mode: 'HTML' }).catch(() => {});
 
   return res.status(200).json({ ok: true, id });

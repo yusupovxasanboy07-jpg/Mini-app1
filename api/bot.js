@@ -16,7 +16,7 @@ export default async function handler(req, res) {
   const url = appUrl(req);
   const text = ru
     ? `👋 Здравствуйте, <b>${escape(msg.from?.first_name)}</b>!\n\n<b>${escape(BRAND.name)}</b> — профессиональные штукатурные работы.\n\nНажмите кнопку ниже, выберите услугу и оставьте заявку — мастер свяжется с вами и бесплатно сделает замер.`
-    : `👋 Assalomu alaykum, <b>${escape(msg.from?.first_name)}</b>!\n\n<b>${escape(BRAND.name)}</b> — professional suvoq ishlari.\n\nPastdagi tugmani bosing, xizmatni tanlang va ariza qoldiring — usta siz bilan bog'lanib, bepul o'lchab beradi.`;
+    : `👋 Assalomu alaykum, <b>${escape(msg.from?.first_name)}</b>!\n\n<b>${escape(BRAND.name)}</b> — professional suvoq işlari.\n\nPastdagi tugmani bosing, xizmatni tanlang va ariza qoldiring — usta siz bilan boğlanib, bepul ölçab beradi.`;
 
   try {
     await tg('sendMessage', {
@@ -24,7 +24,7 @@ export default async function handler(req, res) {
       text,
       parse_mode: 'HTML',
       reply_markup: {
-        inline_keyboard: [[{ text: ru ? '🧱 Вызвать мастера' : '🧱 Usta chaqirish', web_app: { url } }]],
+        inline_keyboard: [[{ text: ru ? '🧱 Вызвать мастера' : '🧱 Usta çaqiriş', web_app: { url } }]],
       },
     });
   } catch (e) {

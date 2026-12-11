@@ -1,7 +1,7 @@
 # Suvoq Pro — Telegram Mini App
 
 Suvoq ishlariga ariza qabul qiluvchi Telegram Mini App. Mijoz xizmatni, maydonni va aloqa
-ma'lumotlarini kiritadi, ariza admin Telegramiga bot orqali keladi. Tillar: o'zbek (lotin `uz`), o'zbek (kirill `uzc`) va rus (`ru`).
+ma'lumotlarini kiritadi, ariza admin Telegramiga bot orqali keladi. Tillar: o'zbek (lotin `uz`, **2026-yilgi yangi alifbo**: ö, ğ, ş, ç — O'RQ-1184), o'zbek (kirill `uzc`) va rus (`ru`).
 Ilova Telegram mavzusiga (yorug'/qorong'i) moslashadi. To'lov qismi yo'q.
 
 Egasi dasturchi emas: unga hamma narsani oddiy o'zbek tilida va qadamma-qadam tushuntiring.
