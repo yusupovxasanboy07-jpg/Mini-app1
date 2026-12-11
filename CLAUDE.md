@@ -9,7 +9,7 @@ Egasi dasturchi emas: unga hamma narsani oddiy o'zbek tilida va qadamma-qadam tu
 ## Loyiha ma'lumotlari
 
 - **Vercel loyiha nomi:** `suvoq-pro`
-- **Production manzil:** https://suvoq-pro.vercel.app (deploydan keyin aniq manzilni tekshiring)
+- **Production manzil:** https://suvoq-pro.vercel.app (tasdiqlangan, bot shu manzilga ulangan)
 - **Bot:** [@suvoq_pro_bot](https://t.me/suvoq_pro_bot)
 - Framework yo'q: statik `index.html` va `assets/`, serverless funksiyalar `api/` ichida (Node 20+, ESM). Bog'liqliklar (`npm install`) talab qilinmaydi.
 
