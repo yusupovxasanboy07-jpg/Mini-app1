@@ -1,4 +1,4 @@
-import { BRAND, findService, formatMoney } from '../assets/config.js';
+import { BRAND, SHOW_PRICES, findService, formatMoney } from '../assets/config.js';
 import { tg, esc, verifyInitData, BOT_TOKEN } from './_lib/telegram.js';
 
 const SURFACE = { wall: 'Devor', ceiling: 'Shift', both: 'Devor + shift', facade: 'Fasad' };
@@ -42,7 +42,7 @@ export default async function handler(req, res) {
     '',
     `🛠 <b>Xizmat:</b> ${esc(service.name.uz)}`,
     `📐 <b>Maydon:</b> ${area == null ? "o'lchash kerak" : `${area} m²`} · ${SURFACE[body.surface] || '—'}`,
-    `💰 <b>Taxminiy narx:</b> ${sum == null ? "o'lchovdan keyin" : `${formatMoney(sum)} ${cur}`}`,
+    SHOW_PRICES ? `💰 <b>Taxminiy narx:</b> ${sum == null ? "o'lchovdan keyin" : `${formatMoney(sum)} ${cur}`}` : null,
     '',
     `👤 <b>Ism:</b> ${esc(name)}`,
     `📞 <b>Telefon:</b> ${esc(phone)}`,

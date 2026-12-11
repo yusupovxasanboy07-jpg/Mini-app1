@@ -1,4 +1,4 @@
-import { BRAND, SERVICES, AREA, findService, formatMoney } from './config.js';
+import { BRAND, SERVICES, AREA, SHOW_PRICES, findService, formatMoney } from './config.js';
 import { T } from './i18n.js';
 
 /* ------------------------------------------------------------------ */
@@ -234,8 +234,8 @@ function homeScreen() {
     (s) => `
     <div class="row">
       <div class="row-icon">${icon(s.icon)}</div>
-      <div class="row-main"><div class="row-title">${esc(L(s.name))}</div></div>
-      <div class="price">${formatMoney(s.price)} <small>${cur()} / ${t('perM2')}</small></div>
+      <div class="row-main"><div class="row-title">${esc(L(s.name))}</div>${SHOW_PRICES ? '' : `<div class="row-sub">${esc(L(s.desc))}</div>`}</div>
+      ${SHOW_PRICES ? `<div class="price">${formatMoney(s.price)} <small>${cur()} / ${t('perM2')}</small></div>` : ''}
     </div>`
   ).join('');
   return `
@@ -259,6 +259,7 @@ function homeScreen() {
 
     <div class="section-title">${t('servicesTitle')}</div>
     <div class="card">${services}</div>
+    ${SHOW_PRICES ? '' : `<div class="estimate" style="margin-top:12px">${priceNoteHTML()}</div>`}
 
     <div class="contact-row">
       <div class="chip-info">${icon('pin', 18)}<span>${esc(L(BRAND.city))}</span></div>
@@ -277,14 +278,23 @@ function serviceScreen() {
           <div class="option-main">
             <div class="option-top"><span class="row-title">${esc(L(s.name))}</span></div>
             <div class="option-desc">${esc(L(s.desc))}</div>
-            <div class="option-price" style="margin-top:6px">${formatMoney(s.price)} ${cur()} / ${t('perM2')}</div>
+            ${SHOW_PRICES ? `<div class="option-price" style="margin-top:6px">${formatMoney(s.price)} ${cur()} / ${t('perM2')}</div>` : ''}
           </div>
           <span class="radio">${icon('check', 14, 3)}</span>
         </button>`).join('')}
     </div>`;
 }
 
+function priceNoteHTML() {
+  return `
+    <div style="display:flex;gap:12px;align-items:flex-start">
+      <div class="row-icon">${icon('measure')}</div>
+      <div><div class="row-title">${t('priceTitle')}</div><div class="row-sub" style="margin-top:3px">${t('priceNote')}</div></div>
+    </div>`;
+}
+
 function estimateHTML() {
+  if (!SHOW_PRICES) return priceNoteHTML();
   const s = findService(state.service);
   const sum = estimate();
   return `
@@ -397,10 +407,10 @@ function reviewScreen() {
       ${state.comment.trim() ? kv(t('comment'), esc(state.comment)) : ''}
     </div>
 
-    <div class="card total-card">
+    ${SHOW_PRICES ? `<div class="card total-card">
       <span class="estimate-label">${t('total')}</span>
       <span class="estimate-sum">${sum == null ? t('byMeasure') : `${formatMoney(sum)} <small>${cur()}</small>`}</span>
-    </div>
+    </div>` : `<div class="estimate">${priceNoteHTML()}</div>`}
 
     <div class="secure">${icon('lock', 14)} ${t('secure')}</div>`;
 }

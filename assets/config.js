@@ -3,6 +3,10 @@
 //  Bu fayl ham ilova (brauzer), ham server (api/order.js) tomonidan o'qiladi.
 // =====================================================================
 
+// Narxlarni ilovada ko'rsatish: true — ko'rsatiladi, false — yashiriladi
+// (mijozga "narx bepul o'lchovdan keyin aytiladi" deb yoziladi).
+export const SHOW_PRICES = false;
+
 export const BRAND = {
   name: 'Suvoq Pro',
   // Telefon raqam (bo'sh qoldirilsa "Qo'ng'iroq qilish" tugmasi ko'rinmaydi)

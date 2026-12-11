@@ -17,7 +17,7 @@ Egasi dasturchi emas: unga hamma narsani oddiy o'zbek tilida va qadamma-qadam tu
 
 | Fayl | Vazifasi |
 |---|---|
-| `assets/config.js` | **Narxlar, xizmatlar, brend nomi, telefon, hudud.** Narx o'zgarsa, faqat shu fayl tahrirlanadi. |
+| `assets/config.js` | **Narxlar, xizmatlar, brend nomi, telefon, hudud.** `SHOW_PRICES` narxlarni ko'rsatadi yoki yashiradi (hozir `false`: egasi aniq narxlarni bilmaydi). Narx o'zgarsa, faqat shu fayl tahrirlanadi. |
 | `assets/i18n.js` | Ilovadagi barcha matnlar (uz/ru) |
 | `assets/app.js`, `assets/app.css`, `index.html` | Ilovaning interfeysi |
 | `api/order.js` | `POST /api/order`: initData'ni HMAC bilan tekshiradi, arizani `ADMIN_CHAT_ID` ga yuboradi, mijozga tasdiq yuboradi |
