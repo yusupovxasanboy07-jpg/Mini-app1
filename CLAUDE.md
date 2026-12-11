@@ -77,6 +77,13 @@ Egasi Vercel tokenini sessiyaga bera olmadi, shuning uchun birinchi deploy qo'ld
 Egasi papkani vercel.com/new sahifasiga tortib tashlaydi (Framework: Other) hamda `BOT_TOKEN` va `ADMIN_CHAT_ID` ni
 Environment Variables'ga qo'yadi. Deploydan keyin bot `scripts/setup-bot.mjs` orqali ulanadi (`api.telegram.org` ochiq).
 
+## Videolar (Instagram Reels / YouTube Shorts)
+
+`video/<nom>/index.html` — 1080x1920 sahifa, `window.render(t)` va `window.DURATION` bilan kadrma-kadr chiziladi.
+Render: `node video/render.cjs video/promo1 /tmp/out.mp4 30` (Playwright + ffmpeg, jim audio trek qo'shiladi —
+musiqani egasi Instagram/YouTube ichida qo'shadi). Tezkor ko'rib chiqish: `--preview`. `video/` Vercel'ga yuklanmaydi.
+Egasi faqat animatsion video xohlaydi (kamera yo'q), til — o'zbekcha (yangi alifbo).
+
 ## Mahalliy sinov
 
 `python3 -m http.server` bilan statik fayllarni ochib, `window.Telegram.WebApp` ni soxta obyekt bilan almashtirib, Playwright orqali tekshirish mumkin. Telegramdan tashqarida ariza yuborilmaydi (`errOutside`).
