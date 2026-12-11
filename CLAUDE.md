@@ -1,7 +1,7 @@
 # Suvoq Pro — Telegram Mini App
 
 Suvoq ishlariga ariza qabul qiluvchi Telegram Mini App. Mijoz xizmatni, maydonni va aloqa
-ma'lumotlarini kiritadi, ariza admin Telegramiga bot orqali keladi. Tillar: o'zbek va rus.
+ma'lumotlarini kiritadi, ariza admin Telegramiga bot orqali keladi. Tillar: o'zbek (lotin `uz`), o'zbek (kirill `uzc`) va rus (`ru`).
 Ilova Telegram mavzusiga (yorug'/qorong'i) moslashadi. To'lov qismi yo'q.
 
 Egasi dasturchi emas: unga hamma narsani oddiy o'zbek tilida va qadamma-qadam tushuntiring.
@@ -18,7 +18,7 @@ Egasi dasturchi emas: unga hamma narsani oddiy o'zbek tilida va qadamma-qadam tu
 | Fayl | Vazifasi |
 |---|---|
 | `assets/config.js` | **Narxlar, xizmatlar, brend nomi, telefon, hudud.** `SHOW_PRICES` narxlarni ko'rsatadi yoki yashiradi (hozir `false`: egasi aniq narxlarni bilmaydi). Narx o'zgarsa, faqat shu fayl tahrirlanadi. |
-| `assets/i18n.js` | Ilovadagi barcha matnlar (uz/ru) |
+| `assets/i18n.js` | Ilovadagi barcha matnlar (uz/uzc/ru). Lotin matni o'zgarsa, kirill (`uzc`) varianti ham yangilanishi kerak; `config.js` dagi nom/tavsiflar ham uchala tilda. |
 | `assets/app.js`, `assets/app.css`, `index.html` | Ilovaning interfeysi |
 | `api/order.js` | `POST /api/order`: initData'ni HMAC bilan tekshiradi, arizani `ADMIN_CHAT_ID` ga yuboradi, mijozga tasdiq yuboradi |
 | `api/bot.js` | Telegram webhook (`/api/bot`): `/start` ga "Usta chaqirish" tugmasi bilan javob beradi |

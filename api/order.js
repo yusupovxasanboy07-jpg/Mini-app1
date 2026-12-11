@@ -23,7 +23,7 @@ export default async function handler(req, res) {
   const address = str(body.address, 300);
   const comment = str(body.comment, 500);
   const area = body.area == null ? null : Math.round(Number(body.area));
-  const lang = body.lang === 'ru' ? 'ru' : 'uz';
+  const lang = ['ru', 'uzc'].includes(body.lang) ? body.lang : 'uz';
 
   if (!service || name.length < 2 || !/^\+\d{9,15}$/.test(phone) || address.length < 3) {
     return res.status(400).json({ ok: false, error: 'invalid' });
@@ -50,7 +50,7 @@ export default async function handler(req, res) {
     `🗓 <b>Vaqt:</b> ${WHEN[body.when] || '—'}, ${TIME[body.time] || '—'}`,
     comment ? `💬 <b>Izoh:</b> ${esc(comment)}` : null,
     '',
-    `✈️ Telegram: ${who} · til: ${lang.toUpperCase()}`,
+    `✈️ Telegram: ${who} · til: ${{ uz: 'UZ', uzc: 'ЎЗ (kirill)', ru: 'RU' }[lang]}`,
   ]
     .filter((l) => l !== null)
     .join('\n');
@@ -77,6 +77,8 @@ export default async function handler(req, res) {
   const confirm =
     lang === 'ru'
       ? `✅ <b>Заявка #${id} принята!</b>\n\n${esc(service.name.ru)}${area ? `, ${area} м²` : ''}\nМастер скоро свяжется с вами по номеру ${esc(phone)}.`
+      : lang === 'uzc'
+      ? `✅ <b>#${id} рақамли аризангиз қабул қилинди!</b>\n\n${esc(service.name.uzc)}${area ? `, ${area} m²` : ''}\nУста тез орада ${esc(phone)} рақами орқали сиз билан боғланади.`
       : `✅ <b>#${id} raqamli arizangiz qabul qilindi!</b>\n\n${esc(service.name.uz)}${area ? `, ${area} m²` : ''}\nUsta tez orada ${esc(phone)} raqami orqali siz bilan bog'lanadi.`;
   await tg('sendMessage', { chat_id: user.id, text: confirm, parse_mode: 'HTML' }).catch(() => {});
 

@@ -40,7 +40,8 @@ applyTheme();
 /*  State                                                              */
 /* ------------------------------------------------------------------ */
 const tgUser = tg?.initDataUnsafe?.user;
-const savedLang = localStorage.getItem('lang');
+const LANGS = ['uz', 'uzc', 'ru'];
+const savedLang = LANGS.includes(localStorage.getItem('lang')) ? localStorage.getItem('lang') : null;
 const state = {
   lang: savedLang || (tgUser?.language_code === 'ru' ? 'ru' : 'uz'),
   screen: 'home',
@@ -221,6 +222,7 @@ function topbar() {
   const lang = `
     <div class="lang" role="group" aria-label="Language">
       <button type="button" data-lang="uz" aria-pressed="${state.lang === 'uz'}">UZ</button>
+      <button type="button" data-lang="uzc" aria-pressed="${state.lang === 'uzc'}">ЎЗ</button>
       <button type="button" data-lang="ru" aria-pressed="${state.lang === 'ru'}">RU</button>
     </div>`;
   $('#topbar').innerHTML = brand + (state.screen === 'done' ? '' : lang);
@@ -432,7 +434,7 @@ function doneScreen() {
 const SCREENS = { home: homeScreen, service: serviceScreen, area: areaScreen, contact: contactScreen, review: reviewScreen, done: doneScreen };
 
 function render() {
-  document.documentElement.lang = state.lang;
+  document.documentElement.lang = { uz: 'uz', uzc: 'uz-Cyrl', ru: 'ru' }[state.lang];
   topbar();
   view.innerHTML = `<div class="screen ${state.dir === 'back' ? 'back' : ''}">${SCREENS[state.screen]()}</div>`;
   syncMainButton();

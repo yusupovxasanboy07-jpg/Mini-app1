@@ -12,8 +12,8 @@ export const BRAND = {
   // Telefon raqam (bo'sh qoldirilsa "Qo'ng'iroq qilish" tugmasi ko'rinmaydi)
   phone: '+998 90 719 71 17',
   // Ish hududi
-  city: { uz: 'Xorazm va boshqa viloyatlar', ru: 'Хорезм и другие регионы' },
-  currency: { uz: "so'm", ru: 'сум' },
+  city: { uz: 'Xorazm va boshqa viloyatlar', uzc: "Хоразм ва бошқа вилоятлар", ru: 'Хорезм и другие регионы' },
+  currency: { uz: "so'm", uzc: "сўм", ru: 'сум' },
 };
 
 // Xizmatlar ro'yxati. price — 1 m² uchun narx (so'mda).
@@ -23,9 +23,10 @@ export const SERVICES = [
     id: 'gypsum',
     icon: 'layers',
     price: 35000,
-    name: { uz: 'Gipsli suvoq', ru: 'Гипсовая штукатурка' },
+    name: { uz: 'Gipsli suvoq', uzc: "Гипсли сувоқ", ru: 'Гипсовая штукатурка' },
     desc: {
       uz: 'Xona ichi devor va shiftlar uchun. Tez quriydi, silliq yuza.',
+      uzc: "Хона ичи девор ва шифтлар учун. Тез қурийди, силлиқ юза.",
       ru: 'Для стен и потолков внутри помещений. Быстро сохнет, гладкая поверхность.',
     },
   },
@@ -33,9 +34,10 @@ export const SERVICES = [
     id: 'cement',
     icon: 'brick',
     price: 30000,
-    name: { uz: 'Sementli suvoq', ru: 'Цементная штукатурка' },
+    name: { uz: 'Sementli suvoq', uzc: "Цементли сувоқ", ru: 'Цементная штукатурка' },
     desc: {
       uz: "Nam joylar, fasad va yerto'la uchun mustahkam qoplama.",
+      uzc: "Нам жойлар, фасад ва ертўла учун мустаҳкам қоплама.",
       ru: 'Прочное покрытие для влажных помещений, фасадов и подвалов.',
     },
   },
@@ -43,9 +45,10 @@ export const SERVICES = [
     id: 'beacon',
     icon: 'ruler',
     price: 40000,
-    name: { uz: 'Mayak bilan tekislash', ru: 'Штукатурка по маякам' },
+    name: { uz: 'Mayak bilan tekislash', uzc: "Маяк билан текислаш", ru: 'Штукатурка по маякам' },
     desc: {
       uz: "Ideal tekis devorlar — plitka va oboy uchun eng yaxshi tayyorgarlik.",
+      uzc: "Идеал текис деворлар — плитка ва обой учун энг яхши тайёргарлик.",
       ru: 'Идеально ровные стены — лучшая подготовка под плитку и обои.',
     },
   },
@@ -53,9 +56,10 @@ export const SERVICES = [
     id: 'putty',
     icon: 'spatula',
     price: 20000,
-    name: { uz: 'Shpaklyovka', ru: 'Шпаклёвка' },
+    name: { uz: 'Shpaklyovka', uzc: "Шпаклёвка", ru: 'Шпаклёвка' },
     desc: {
       uz: "Bo'yoq yoki oboy oldidan yuzani mukammal silliqlash.",
+      uzc: "Бўёқ ёки обой олдидан юзани мукаммал силлиқлаш.",
       ru: 'Финишное выравнивание перед покраской или обоями.',
     },
   },
@@ -63,9 +67,10 @@ export const SERVICES = [
     id: 'decor',
     icon: 'sparkle',
     price: 80000,
-    name: { uz: 'Dekorativ suvoq', ru: 'Декоративная штукатурка' },
+    name: { uz: 'Dekorativ suvoq', uzc: "Декоратив сувоқ", ru: 'Декоративная штукатурка' },
     desc: {
       uz: 'Venetsiya, travertin, "qobiq" va boshqa bezakli yuzalar.',
+      uzc: "Венеция, травертин, \"қобиқ\" ва бошқа безакли юзалар.",
       ru: 'Венецианская, травертин, «короед» и другие фактурные покрытия.',
     },
   },
