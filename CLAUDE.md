@@ -56,6 +56,13 @@ Tarmoq ruxsati kerak bo'lgan hostlar: `api.vercel.com`, `vercel.com`, `api.teleg
    ```
 5. Tekshirish: `https://suvoq-pro.vercel.app` ochiladi. `POST /api/order` initData'siz `401` qaytaradi. Botda `/start` bosilganda tugma chiqadi.
 
+## Muqobil deploy (token yo'q bo'lsa)
+
+Egasi Vercel tokenini sessiyaga bera olmadi, shuning uchun birinchi deploy qo'lda qilindi:
+`git archive HEAD` dan `suvoq-pro/` papkasi zip qilinadi (CLAUDE.md va QOLLANMA.md'siz) va egasiga yuboriladi.
+Egasi papkani vercel.com/new sahifasiga tortib tashlaydi (Framework: Other) hamda `BOT_TOKEN` va `ADMIN_CHAT_ID` ni
+Environment Variables'ga qo'yadi. Deploydan keyin bot `scripts/setup-bot.mjs` orqali ulanadi (`api.telegram.org` ochiq).
+
 ## Mahalliy sinov
 
 `python3 -m http.server` bilan statik fayllarni ochib, `window.Telegram.WebApp` ni soxta obyekt bilan almashtirib, Playwright orqali tekshirish mumkin. Telegramdan tashqarida ariza yuborilmaydi (`errOutside`).
