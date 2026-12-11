@@ -1,7 +1,7 @@
 # 📘 Suvoq Pro: foydalanish qo'llanmasi
 
 **Ilova manzili:** https://suvoq-pro.vercel.app
-**Bot:** https://t.me/suvoq_pro_bot
+**Bot:** https://t.me/suvoq_pro_bot (nomi: "Suvoq ustasi | Xorazm")
 
 ---
 
