@@ -29,7 +29,7 @@
 <body>
 <canvas id="c" width="1080" height="1920"></canvas>
 <div class="vignette"></div>
-<div id="cards" style="position:absolute;inset:0;transform-origin:50% 42%"></div>
+<div id="cards"></div>
 
 <script>
   // ---------- text (2026 Latin alphabet: ö ğ ş ç). *word* = gold highlight ----------
@@ -279,7 +279,7 @@
     }
 
     // global fade in/out
-    const fade = Math.min(clamp(realT / .15), clamp((window.DURATION - realT) / 1.5));
+    const fade = Math.min(clamp(realT / .6), clamp((window.DURATION - realT) / 1.5));
     if (fade < 1) { g.fillStyle = `rgba(0,0,0,${1 - fade})`; g.fillRect(0, 0, W, H); }
   }
 
@@ -314,12 +314,6 @@
     cv.style.filter = frz ? `grayscale(${.85 * frz}) brightness(${1 - .35 * frz}) contrast(${1 + .1 * frz})` : 'none';
     flash.style.opacity = t >= Y ? .55 * (1 - out(p(t, Y, Y + .35))) : 0;
     drawText(t);
-    // text breathes with the opening rhythm (same beats as music.py: 80 bpm from the first word until card 3)
-    const v0 = CARDS[0].segs[0][0], beat = .75, rhEnd = T[2] - .15;
-    let sc = 1;
-    if (t >= v0 && t < rhEnd) { const ph = (t - v0) % beat; sc = 1 + .022 * Math.min(1, (t - v0) / 1.5 + .3) * Math.exp(-ph * 9); }
-    if (t < .5) sc = 1 + .06 * (1 - out(p(t, .05, .5)));
-    document.getElementById('cards').style.transform = `scale(${sc})`;
   };
   render(0);
 </script>
