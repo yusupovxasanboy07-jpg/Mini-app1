@@ -1,0 +1,321 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8" />
+<title>Sabr 2 — ovozli motivatsion video (Reels/Shorts 1080x1920)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { width: 1080px; height: 1920px; overflow: hidden; background: #050a1a; }
+  body { font-family: 'Inter', 'Inter Display', -apple-system, 'Segoe UI', Roboto, Arial, sans-serif; color: #fff; -webkit-font-smoothing: antialiased; }
+  canvas { position: absolute; inset: 0; }
+  .vignette { position: absolute; inset: 0; pointer-events: none;
+    background: radial-gradient(120% 80% at 50% 45%, transparent 55%, rgba(0,0,0,.55) 100%); }
+  .card { position: absolute; left: 70px; right: 70px; text-align: center; transform: translateY(-50%); }
+  .line { display: block; font-size: var(--fs, 84px); font-weight: 800; line-height: 1.18; letter-spacing: -1.5px; margin: 6px 0;
+    text-shadow: 0 4px 30px rgba(0,0,0,.65), 0 0 2px rgba(0,0,0,.4); }
+  .w { display: inline-block; white-space: pre; will-change: transform, opacity, filter; }
+  .hl { color: #ffd27a; }
+  .q .line { font-style: italic; font-weight: 700; }
+  .q .line:first-child { font-size: 58px; font-style: normal; font-weight: 600; opacity: .85; margin-bottom: 26px; }
+  .big .line { font-size: var(--fs, 104px); }
+  .gold .line { font-size: var(--fs, 124px); font-weight: 900; letter-spacing: -3px; }
+  .gold .hl { color: #ffcf5c; text-shadow: 0 0 60px rgba(255,190,70,.55), 0 4px 30px rgba(0,0,0,.6); }
+  .small .line { font-size: var(--fs, 66px); font-weight: 800; text-shadow: 0 4px 24px rgba(60,20,0,.75), 0 0 3px rgba(60,20,0,.5); }
+  .icons { display: flex; justify-content: center; gap: 90px; margin-top: 70px; }
+  .ico { width: 130px; height: 130px; filter: drop-shadow(0 0 18px rgba(255,200,110,.6)); }
+  .share { display: block; margin: 0 auto 34px; width: 120px; height: 120px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="1080" height="1920"></canvas>
+<div class="vignette"></div>
+<div id="cards"></div>
+
+<script>
+  // ---------- text (2026 Latin alphabet: ö ğ ş ç). *word* = gold highlight ----------
+  const CARDS = [
+    { l: ['Bu video senga', 'tasodifan *çiqmadi.*'], cls: 'big' },
+    { l: ['Döstim,', 'sen *töğri yöldasan.*', 'Mehnating *halol,*', 'vijdoning *toza.*'] },
+    { l: ['Lekin köz oldingda', 'haromga qöl urgan odam', '*boyib boryapti.*'], y: 520 },
+    { l: ['Içingda savol:', '«Balki men *xato* qilyapmanmi?»'], cls: 'q', y: 600 },
+    { l: ['*Yöq, döstim.*', 'Aslida unday emas.'], cls: 'big', stamp: 1 },
+    { l: ['Pul kerak.', 'Lekin kimga, qaçon berişni', '*Alloh özi biladi.*'] },
+    { l: ['Sening xatoying:', 'Alloh senga berişiga', '*şubha qilişing.*'] },
+    { l: ['Özingda bor, lekin', 'pulga sotib olib', 'bölmaydigan narsalarni', 'körmas ekansan,', 'har qanday holatda ham', '*norozi bölasan.*'], y: 960, icons: 1 },
+    { l: ['*Bor narsalaringa*', '*şukur qil*', 'va çalğima.'], cls: 'big' },
+    { l: ['Harakat *sendan.*', 'Natija *Allohdan.*'], cls: 'gold' },
+    { l: ['Töğri yölingda', 'davom et.', 'Ozgina sabr qil,', '*özing guvoh bölasan.*'], cls: 'big', y: 620 },
+    { l: ['Bu gapni eşitişi', 'kerak bölgan', '*döstingga yubor.*'], cls: 'small', share: 1, y: 520 },
+  ];
+  // timing comes from the voice recording (timeline.json, inlined below)
+  const TL = {"dur": 73.45, "cards": [{"segs": [[1.4, 2.24], [2.585, 4.405]]}, {"segs": [[5.155, 5.685], [5.915, 7.055], [7.435, 8.625], [9.005, 10.145]]}, {"segs": [[10.645, 14.045], [14.33, 16.12]]}, {"segs": [[16.705, 17.105], [17.485, 18.445], [18.825, 20.455]]}, {"segs": [[22.155, 22.775], [23.925, 25.835]]}, {"segs": [[26.335, 28.175], [28.555, 30.205], [30.585, 32.485]]}, {"segs": [[33.235, 33.815], [34.16, 36.61], [36.99, 38.36]]}, {"segs": [[39.11, 39.54], [39.86, 40.84], [41.22, 42.84], [43.16, 44.71], [44.965, 46.825], [47.205, 50.055]]}, {"segs": [[50.805, 51.085], [51.335, 54.965]]}, {"segs": [[56.065, 59.755]]}, {"segs": [[60.855, 63.575], [63.955, 66.145]]}, {"segs": [[66.895, 70.445]]}]};
+  window.DURATION = TL.dur;
+  const T = [];
+  CARDS.forEach((c, i) => {
+    c.segs = TL.cards[i].segs;
+    c.t0 = c.segs[0][0] - .3;
+    T.push(c.t0);
+  });
+  CARDS.forEach((c, i) => { c.t1 = i + 1 < CARDS.length ? CARDS[i + 1].t0 - .12 : TL.dur - .3; });
+  // "Yöq, döstim": everything freezes from Y until the voice says "Aslida..." (A)
+  const Y = CARDS[4].segs[0][0], A = CARDS[4].segs[1][0], F = A - Y - .25;
+  const bgTime = (t) => (t < Y ? t : t < Y + F ? Y : t - F);
+  const TB = T.map((v, i) => (i <= 4 ? v : v - F));
+
+  const ICO = (d) => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="#ffd27a" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d}</svg>`;
+  const ICONS = '<div class="icons">' + [
+    '<path d="M3 11.5 12 4l9 7.5"/><path d="M5.5 9.5V20h13V9.5"/><path d="M10 20v-5.5h4V20"/>',
+    '<path d="M12 20s-7.5-4.6-7.5-10.2A4.3 4.3 0 0 1 12 7.3a4.3 4.3 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20Z"/>',
+    '<circle cx="9" cy="8" r="3"/><circle cx="17" cy="9.5" r="2.4"/><path d="M3.5 20a5.5 5.5 0 0 1 11 0"/><path d="M14.5 15.2a4.4 4.4 0 0 1 6 4.8"/>',
+  ].map(ICO).join('') + '</div>';
+  // build DOM
+  const root = document.getElementById('cards');
+  const SHARE = '<svg class="share" viewBox="0 0 24 24" fill="none" stroke="#ffd27a" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 3 10 14"/><path d="m21 3-7 18-4-7-7-4 18-7Z"/></svg>';
+  CARDS.forEach((c) => {
+    const el = document.createElement('div');
+    el.className = 'card ' + (c.cls || '');
+    el.style.top = (c.y || 800) + 'px';
+    // shrink long lines so each line fits on one row
+    const base = { big: 104, gold: 124, small: 66 }[c.cls] || 84;
+    const longest = Math.max(...c.l.map((x) => x.replace(/\*/g, '').length));
+    const fs = Math.min(base, Math.floor(940 / (longest * .55)));
+    if (c.cls !== 'q') el.style.setProperty('--fs', fs + 'px');
+    let n = 0;
+    el.innerHTML = (c.share ? SHARE : '') + c.l.map((line) => {
+      let hl = false;
+      return '<span class="line">' + line.split(' ').map((w) => {
+        const start = w.startsWith('*'); if (start) hl = true;
+        const end = w.endsWith('*') || w.endsWith('*.') || w.endsWith('*,');
+        const clean = w.replace(/\*/g, '');
+        const html = `<span class="w${hl ? ' hl' : ''}" data-n="${n++}">${clean}</span>`;
+        if (end) hl = false;
+        return html;
+      }).join(' ') + '</span>';
+    }).join('');
+    c.el = el; c.words = [...el.querySelectorAll('.w')]; c.icon = el.querySelector('.share');
+    const lines = [...el.querySelectorAll('.line')];
+    c.wt = [];
+    if (lines.length === c.segs.length) {
+      lines.forEach((ln, li) => { const ws = ln.querySelectorAll('.w'), [a, b] = c.segs[li]; ws.forEach((_, k) => c.wt.push(a + (b - a) * k / ws.length)); });
+    } else {
+      const total = c.segs.reduce((s, [a, b]) => s + b - a, 0), nw = c.words.length;
+      c.words.forEach((_, k) => { let f = total * k / nw; for (const [a, b] of c.segs) { if (f <= b - a) { c.wt.push(a + f); break; } f -= b - a; } });
+    }
+    if (c.icons) { el.insertAdjacentHTML('beforeend', ICONS); c.iconsEl = [...el.querySelectorAll('.ico')]; }
+    root.appendChild(el);
+  });
+
+  // ---------- helpers ----------
+  const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+  const p = (t, a, b) => clamp((t - a) / (b - a));
+  const out = (x) => 1 - Math.pow(1 - x, 3);
+  const io = (x) => x * x * (3 - 2 * x);
+  const lerp = (a, b, k) => a + (b - a) * k;
+  const mix = (c1, c2, k) => c1.map((v, i) => lerp(v, c2[i], k));
+  const rgb = (c, a = 1) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+  function rng(seed) { return () => { seed |= 0; seed = seed + 0x6D2B79F5 | 0; let t = Math.imul(seed ^ seed >>> 15, 1 | seed); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  // weight of a zone spanning cards [i, j] (1 inside, smooth 0.9 s cross-fade at edges)
+  const zone = (t, i, j, f = .9) => {
+    const a = TB[i] - (i === 0 ? 9 : .1), b = j + 1 < TB.length ? TB[j + 1] : 1e9;
+    return io(p(t, a - f / 2, a + f / 2)) * (1 - io(p(t, b - f / 2, b + f / 2)));
+  };
+
+  // ---------- canvas scene ----------
+  const cv = document.getElementById('c'), g = cv.getContext('2d');
+  const W = 1080, H = 1920, HOR = 1330;
+  const r = rng(7);
+  const STARS = Array.from({ length: 260 }, () => ({ x: r() * W, y: r() * HOR * 1.02, s: .6 + r() * 2.2, ph: r() * 6.28, sp: .6 + r() * 1.8, b: r() }));
+  const COINS = Array.from({ length: 26 }, () => ({ x: 80 + r() * 920, d: r() * 3, v: 180 + r() * 220, s: 22 + r() * 22, rot: r() * 6.28, rs: (r() - .5) * 3, drift: (r() - .5) * 60 }));
+  const CHART = (() => { const pts = []; let v = 0; for (let i = 0; i <= 14; i++) { v += .4 + r() * 1.1 - (i % 4 === 2 ? .9 : 0); pts.push({ x: 120 + i * 60, v }); } const m = pts[pts.length - 1].v; pts.forEach((q, i) => { q.y = 1640 - (q.v / m) * 620; q.fall = .15 + r() * .5 + (14 - i) * .02; }); return pts; })();
+  const DUST = Array.from({ length: 140 }, () => ({ x: r() * W, y: 900 + r() * 800, vx: (r() - .5) * 120, vy: -40 - r() * 120, s: 1 + r() * 3, d: r() * .6 }));
+
+  const SKY = {
+    night: [[4, 8, 24], [16, 28, 62]],
+    cold:  [[3, 14, 18], [14, 46, 52]],
+    deep:  [[2, 3, 12], [22, 20, 64]],
+    gold:  [[8, 5, 2], [40, 24, 6]],
+    dawn:  [[40, 36, 92], [246, 150, 84]],
+  };
+
+  function draw(t, realT) {
+    const wNight = zone(t, 0, 1), wMoney = zone(t, 2, 3), wFall = zone(t, 4, 4), wSky = zone(t, 5, 8), wGold = zone(t, 9, 9), wDawn = zone(t, 10, 11);
+    const tot = wNight + wMoney + wFall + wSky + wGold + wDawn || 1;
+    const blend = (k) => { let c = [0, 0, 0]; [['night', wNight], ['cold', wMoney + wFall * .6], ['deep', wSky + wFall * .4], ['gold', wGold], ['dawn', wDawn]].forEach(([n, w]) => { c = c.map((v, i) => v + SKY[n][k][i] * w / tot); }); return c; };
+    // dawn progresses during cards 15..18
+    const sunK = io(p(t, TB[10], TB[11] + 1.5));
+    const top = mix(blend(0), [70, 60, 140], sunK * wDawn * .6), bot = mix(blend(1), [255, 186, 110], sunK * wDawn);
+    const sky = g.createLinearGradient(0, 0, 0, HOR + 80);
+    sky.addColorStop(0, rgb(top)); sky.addColorStop(1, rgb(bot));
+    g.fillStyle = sky; g.fillRect(0, 0, W, H);
+
+    // stars
+    const starA = clamp(wNight * .8 + wSky * 1 + wFall * .3 + wMoney * .25 + wGold * .2 + wDawn * (1 - sunK)) * clamp(t / 1.2);
+    if (starA > .01) STARS.forEach((s) => {
+      const tw = .55 + .45 * Math.sin(t * s.sp + s.ph);
+      const zoom = 1 + wSky * .04 * (t - TB[5]) * .1;
+      const x = W / 2 + (s.x - W / 2) * zoom, y = 600 + (s.y - 600) * zoom;
+      g.fillStyle = `rgba(255,${235 + s.b * 20},${210 + s.b * 45},${starA * tw * (.35 + s.b * .65)})`;
+      g.beginPath(); g.arc(x, y, s.s * (1 + wSky * .3), 0, 6.283); g.fill();
+    });
+
+    // crescent moon
+    const moonA = wSky * out(p(t, TB[5], TB[5] + 2.5));
+    if (moonA > .01) {
+      const mx = 780 - (t - TB[5]) * 2, my = 330 + (t - TB[5]) * 1.5, R = 96;
+      const glow = g.createRadialGradient(mx, my, R * .6, mx, my, R * 4);
+      glow.addColorStop(0, `rgba(255,236,190,${.28 * moonA})`); glow.addColorStop(1, 'rgba(255,236,190,0)');
+      g.fillStyle = glow; g.fillRect(mx - R * 4, my - R * 4, R * 8, R * 8);
+      const mc = draw.moon || (draw.moon = Object.assign(document.createElement('canvas'), { width: 400, height: 400 }));
+      const m = mc.getContext('2d'); m.clearRect(0, 0, 400, 400);
+      m.globalCompositeOperation = 'source-over'; m.fillStyle = '#fff0cd'; m.beginPath(); m.arc(200, 200, R, 0, 6.283); m.fill();
+      m.globalCompositeOperation = 'destination-out'; m.beginPath(); m.arc(200 + R * .45, 200 - R * .25, R * .86, 0, 6.283); m.fill();
+      g.save(); g.globalAlpha = moonA; g.shadowColor = 'rgba(255,220,150,.9)'; g.shadowBlur = 40; g.drawImage(mc, mx - 200, my - 200); g.restore();
+    }
+
+    // soft light from above (cards 11-13)
+    const wLight = zone(t, 7, 8);
+    if (wLight > .01) {
+      const lg = g.createRadialGradient(540, -200, 50, 540, -200, 1500);
+      lg.addColorStop(0, `rgba(255,230,180,${.22 * wLight})`); lg.addColorStop(1, 'rgba(255,230,180,0)');
+      g.fillStyle = lg; g.fillRect(0, 0, W, H);
+    }
+
+    // gold glow (card 14)
+    if (wGold > .01) {
+      const pulse = 1 + .05 * Math.sin((t - TB[9]) * 2.4);
+      const gg = g.createRadialGradient(540, 800, 30, 540, 800, 900 * pulse);
+      gg.addColorStop(0, `rgba(255,180,60,${.35 * wGold})`); gg.addColorStop(1, 'rgba(255,180,60,0)');
+      g.fillStyle = gg; g.fillRect(0, 0, W, H);
+    }
+
+    // sun (dawn)
+    if (wDawn > .01) {
+      const sy = lerp(HOR + 160, HOR - 210, sunK), sR = 150;
+      const halo = g.createRadialGradient(540, sy, sR * .5, 540, sy, 1100);
+      halo.addColorStop(0, `rgba(255,214,140,${.75 * wDawn})`); halo.addColorStop(.35, `rgba(255,160,90,${.3 * wDawn})`); halo.addColorStop(1, 'rgba(255,150,80,0)');
+      g.fillStyle = halo; g.fillRect(0, 0, W, H);
+      // rays
+      g.save(); g.translate(540, sy); g.rotate(t * .03); g.globalAlpha = .1 * wDawn * sunK;
+      for (let i = 0; i < 16; i++) { g.rotate(Math.PI / 8); g.fillStyle = '#fff3d6'; g.beginPath(); g.moveTo(0, 0); g.lineTo(-40, -1400); g.lineTo(40, -1400); g.fill(); }
+      g.restore();
+      g.save(); g.beginPath(); g.rect(0, 0, W, HOR); g.clip();
+      g.fillStyle = `rgba(255,244,214,${wDawn})`; g.shadowColor = '#ffd890'; g.shadowBlur = 80;
+      g.beginPath(); g.arc(540, sy, sR, 0, 6.283); g.fill(); g.restore();
+    }
+
+    // ground + road (visible in night and dawn zones)
+    const wRoad = clamp(wNight * clamp((t - TB[1] + .6) / 1.2) + wDawn);
+    const ground = g.createLinearGradient(0, HOR, 0, H);
+    const gTop = mix(mix(blend(1), [0, 0, 0], .6), [120, 70, 40], sunK * wDawn), gBot = mix([2, 3, 8], [40, 22, 14], sunK * wDawn);
+    ground.addColorStop(0, rgb(gTop, wRoad)); ground.addColorStop(1, rgb(gBot, wRoad));
+    g.fillStyle = ground; g.fillRect(0, HOR, W, H - HOR);
+    if (wRoad > .01) {
+      const roadCol = mix([22, 26, 40], [90, 60, 44], sunK * wDawn);
+      g.fillStyle = rgb(roadCol, wRoad);
+      g.beginPath(); g.moveTo(520, HOR); g.lineTo(560, HOR); g.lineTo(1100, H); g.lineTo(-20, H); g.closePath(); g.fill();
+      // edge lines
+      g.strokeStyle = `rgba(255,230,190,${.18 * wRoad})`; g.lineWidth = 4;
+      g.beginPath(); g.moveTo(522, HOR); g.lineTo(-10, H); g.moveTo(558, HOR); g.lineTo(1090, H); g.stroke();
+      // centre dashes, moving forward during dawn
+      const travel = Math.max(0, t - TB[10] + .5) * .32 + t * .015;
+      for (let i = 0; i < 14; i++) {
+        let z = ((i / 14 + travel) % 1);
+        const z2 = z + .028;
+        const y1 = HOR + (H - HOR) * z * z, y2 = HOR + (H - HOR) * z2 * z2;
+        const w1 = 2 + 22 * z * z, w2 = 2 + 22 * z2 * z2;
+        g.fillStyle = `rgba(255,220,150,${.6 * wRoad * clamp(z * 4)})`;
+        g.beginPath(); g.moveTo(540 - w1 / 2, y1); g.lineTo(540 + w1 / 2, y1); g.lineTo(540 + w2 / 2, y2); g.lineTo(540 - w2 / 2, y2); g.fill();
+      }
+      // horizon light (night)
+      const hl = g.createRadialGradient(540, HOR, 5, 540, HOR, 380);
+      hl.addColorStop(0, `rgba(255,200,130,${.45 * wNight * wRoad})`); hl.addColorStop(1, 'rgba(255,200,130,0)');
+      g.fillStyle = hl; g.fillRect(0, HOR - 380, W, 760);
+    }
+
+    // money: rising chart + coins (cards 4-5), collapse on card 6
+    const wM = wMoney + wFall;
+    if (wM > .01) {
+      const build = out(p(t, TB[2] + .3, TB[2] + 4));
+      const fallT = Math.max(0, t - TB[4] - .3);
+      const col = [214, 200, 120];
+      // chart area grid
+      g.strokeStyle = `rgba(160,220,210,${.08 * wM})`; g.lineWidth = 2;
+      for (let i = 0; i < 6; i++) { g.beginPath(); g.moveTo(100, 1040 + i * 120); g.lineTo(980, 1040 + i * 120); g.stroke(); }
+      const pts = CHART.map((q) => {
+        const drop = fallT > q.fall ? 1400 * Math.pow(fallT - q.fall, 2) : 0;
+        return { x: q.x + (drop ? (q.x - 540) * (fallT - q.fall) * .3 : 0), y: q.y + drop, a: drop ? clamp(1 - (fallT - q.fall) * 1.6) : 1 };
+      });
+      const n = build * (pts.length - 1);
+      g.save(); g.shadowColor = 'rgba(230,210,120,.9)'; g.shadowBlur = 26; g.lineWidth = 10; g.lineCap = 'round'; g.lineJoin = 'round';
+      for (let i = 0; i < Math.ceil(n); i++) {
+        const a = pts[i], b = pts[i + 1], k = Math.min(1, n - i);
+        const al = Math.min(a.a, b.a) * wM; if (al <= .01) continue;
+        const broken = fallT > 0 && (fallT > CHART[i].fall || fallT > CHART[i + 1].fall);
+        g.strokeStyle = rgb(col, al * (broken ? .7 : 1));
+        g.beginPath(); g.moveTo(a.x, a.y); g.lineTo(lerp(a.x, b.x, k), lerp(a.y, b.y, k)); g.stroke();
+      }
+      // arrow head
+      if (n > 1 && fallT === 0) { const i = Math.floor(Math.min(n, pts.length - 1.001)), a = pts[i], b = pts[Math.min(i + 1, pts.length - 1)], k = n - i; const x = lerp(a.x, b.x, k), y = lerp(a.y, b.y, k); g.fillStyle = rgb(col, wM); g.beginPath(); g.arc(x, y, 16, 0, 6.283); g.fill(); }
+      g.restore();
+      // coins
+      COINS.forEach((c, i) => {
+        const lt = t - TB[2] - c.d; if (lt < 0) return;
+        let y = H + 60 - ((lt * c.v) % (H * .5)), x = c.x + Math.sin(lt + i) * c.drift, a = wM * clamp(lt * 2) * .9, rot = c.rot + lt * c.rs;
+        if (fallT > 0) { y += 900 * fallT * fallT; a *= clamp(1 - fallT * .9); rot += fallT * 6; }
+        if (a < .01) return;
+        g.save(); g.translate(x, y); g.scale(Math.cos(rot), 1); g.globalAlpha = a;
+        const cg = g.createLinearGradient(-c.s, -c.s, c.s, c.s); cg.addColorStop(0, '#fff0a8'); cg.addColorStop(1, '#b8902a');
+        g.fillStyle = cg; g.beginPath(); g.arc(0, 0, c.s, 0, 6.283); g.fill();
+        g.strokeStyle = 'rgba(120,80,10,.6)'; g.lineWidth = 3; g.beginPath(); g.arc(0, 0, c.s * .7, 0, 6.283); g.stroke();
+        g.restore();
+      });
+      // dust when it all crumbles
+      if (fallT > 0) DUST.forEach((d) => {
+        const lt = fallT - d.d; if (lt < 0) return;
+        const a = clamp(1 - lt * .7) * wM; if (a < .01) return;
+        g.fillStyle = `rgba(230,210,140,${a * .7})`;
+        g.beginPath(); g.arc(d.x + d.vx * lt, d.y + d.vy * lt + 260 * lt * lt, d.s, 0, 6.283); g.fill();
+      });
+    }
+
+    // global fade in/out
+    const fade = Math.min(clamp(realT / .6), clamp((window.DURATION - realT) / 1.5));
+    if (fade < 1) { g.fillStyle = `rgba(0,0,0,${1 - fade})`; g.fillRect(0, 0, W, H); }
+  }
+
+  function drawText(t) {
+    const fade = Math.min(1, clamp((window.DURATION - t) / .8));
+    CARDS.forEach((c) => {
+      const vis = t >= c.t0 - .05 && t <= c.t1 + .05;
+      c.el.style.display = vis ? 'block' : 'none';
+      if (!vis) return;
+      const leave = out(p(t, c.t1 - .45, c.t1));
+      c.words.forEach((w, i) => {
+        const stamp = c.stamp && i < 2;
+        const k = stamp ? out(p(t, Y - .02, Y + .1)) : out(p(t, c.wt[i] - .12, c.wt[i] + .38));
+        w.style.opacity = k * (1 - leave) * fade;
+        w.style.filter = stamp ? 'none' : `blur(${(1 - k) * 12 + leave * 10}px)`;
+        const punch = stamp ? 1 + .35 * (1 - out(p(t, Y, Y + .28))) : 1;
+        w.style.transform = `translateY(${stamp ? 0 : (1 - k) * 30 - leave * 24}px) scale(${punch})`;
+      });
+      if (c.iconsEl) c.iconsEl.forEach((ic, i) => { const k = out(p(t, c.wt[4 + i * 3] - .1, c.wt[4 + i * 3] + .5)); ic.style.opacity = k * (1 - leave); ic.style.transform = `translateY(${(1 - k) * 40}px) scale(${.7 + .3 * k})`; });
+      if (c.icon) { const k = out(p(t, c.t0, c.t0 + .6)); c.icon.style.opacity = k * fade; c.icon.style.transform = `scale(${.6 + .4 * k + .05 * Math.sin(t * 4)})`; }
+      if (c.cls === 'gold') c.el.style.transform = `translateY(-50%) scale(${1 + (t - c.t0) * .012})`;
+      if (c.stamp) c.el.style.transform = `translateY(-50%) translateX(${t > Y && t < Y + .3 ? Math.sin(t * 140) * 10 * (1 - p(t, Y, Y + .3)) : 0}px)`;
+    });
+  }
+
+  const flash = document.createElement('div');
+  flash.style.cssText = 'position:absolute;inset:0;background:#fff;pointer-events:none;opacity:0';
+  document.body.insertBefore(flash, document.getElementById('cards'));
+  window.render = (t) => {
+    draw(bgTime(t), t);
+    const frz = t >= Y ? (t < Y + F ? 1 : 1 - out(p(t, Y + F, Y + F + .8))) : 0;
+    cv.style.filter = frz ? `grayscale(${.85 * frz}) brightness(${1 - .35 * frz}) contrast(${1 + .1 * frz})` : 'none';
+    flash.style.opacity = t >= Y ? .55 * (1 - out(p(t, Y, Y + .35))) : 0;
+    drawText(t);
+  };
+  render(0);
+</script>
+</body>
+</html>
