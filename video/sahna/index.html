@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>Uzoqda işlayotganlarga — sahnali video</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #070a18; }
+  canvas { position: absolute; inset: 0; }
+  #stage { position: absolute; inset: 0; }
+  .slide { position: absolute; left: 80px; right: 80px; top: 170px; height: 680px; display: flex; flex-direction: column;
+    justify-content: center; align-items: center; text-align: center; opacity: 0; color: #fff; }
+  .line { margin: 0; text-wrap: balance; }
+  .w { display: inline-block; opacity: 0; }
+  .small { font: 500 48px/1.35 Montserrat, sans-serif; color: rgba(255,255,255,.88); text-shadow: 0 3px 18px rgba(0,0,0,.6); }
+  .big { font: 800 92px/1.12 Montserrat, sans-serif; letter-spacing: -1px; text-shadow: 0 6px 34px rgba(0,0,0,.6); }
+  .mid { font: 700 70px/1.2 Montserrat, sans-serif; text-shadow: 0 5px 28px rgba(0,0,0,.65); }
+  .gold { color: #ffd38a; }
+  .gap { height: 34px; }
+  .cta { font: 600 40px/1.3 Montserrat, sans-serif; color: #fff; padding: 22px 44px; background: rgba(0,0,0,.25);
+    border: 3px solid rgba(255,211,138,.8); border-radius: 60px; }
+</style>
+</head>
+<body>
+<canvas id="cv" width="1080" height="1920"></canvas>
+<div id="stage"></div>
+<script>
+// ---- Ssenariy (2026 yangi alifbo). [boşlaniş, tugaş, sahna, satrlar] ----
+const SLIDES = [
+  [0, 4.2, 'cold', [['big', 'Havo sovuq.', 0.2], ['gap'], ['mid', 'Vatandan uzoqdasiz.', 1.2]]],
+  [4.2, 8.6, 'tired', [['mid', 'Qattiq mehnatdan çarçadingizmi,', 0.1], ['gap'], ['big gold', 'döstim?', 1.5]]],
+  [8.6, 13.8, 'suit', [['mid', 'Kimlardir öz vatanida kostyum-şim kiyib,', 0.1], ['gap'], ['mid gold', 'vatandoşlarining haqqini yeyapti.', 1.9]]],
+  [13.8, 17.8, 'clean', [['small', 'Sizning esa', 0.1], ['gap'], ['big gold', 'vijdoningiz toza.', 0.7]]],
+  [17.8, 22.4, 'carry', [['mid', 'Çunki halol pul topaman deb,', 0.1], ['gap'], ['mid gold', 'şu qiyinçilikka rozi bölgansiz.', 1.6]]],
+  [22.4, 26.8, 'walk', [['mid', 'Heç kim oldida', 0.1], ['gap'], ['big gold', 'heç narsaga javobgar emassiz.', 1.0]]],
+  [26.8, 33, 'proud', [['small', 'Eng asosiysi —', 0.1], ['gap'], ['big gold', 'öz qadringiz baland.', 0.7], ['gap'], ['gap'], ['cta', 'Uzoqdagi döstingizga yuboring', 2.6]]],
+];
+window.DURATION = 33;
+window.PREVIEW = [3, 7.5, 12.6, 16.8, 21.5, 26, 31];
+
+// ---- Matn ----
+const stage = document.getElementById('stage');
+const built = SLIDES.map(([a, b, scene, lines]) => {
+  const el = document.createElement('div'); el.className = 'slide'; stage.appendChild(el);
+  const items = [];
+  for (const [cls, text = '', delay = 0] of lines) {
+    if (cls === 'gap') { const g = document.createElement('div'); g.className = 'gap'; el.appendChild(g); continue; }
+    const p = document.createElement('p'); p.className = 'line ' + cls; el.appendChild(p);
+    const words = text.split(' ').map((w) => { const s = document.createElement('span'); s.className = 'w'; s.textContent = w; p.appendChild(s); p.appendChild(document.createTextNode(' ')); return s; });
+    items.push({ words, delay });
+  }
+  return { a, b, scene, el, items };
+});
+
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const ease = (x) => 1 - Math.pow(1 - clamp(x), 3);
+const lerp = (a, b, k) => a + (b - a) * k;
+let seed = 11; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const FLAKES = Array.from({ length: 160 }, () => ({ x: rnd() * 1080, y: rnd() * 1920, r: 1.5 + rnd() * 4.5, sp: 40 + rnd() * 110, ph: rnd() * 6.28, dr: 10 + rnd() * 40 }));
+const CITY = Array.from({ length: 26 }, (_, i) => ({ w: 50 + rnd() * 60, h: 120 + rnd() * 360, lit: Array.from({ length: 40 }, () => rnd() > 0.55) }));
+
+// ---- Çizma yordamçilari ----
+function sky(c, stops) {
+  const g = c.createLinearGradient(0, 0, 0, 1920);
+  stops.forEach(([o, col]) => g.addColorStop(o, col)); c.fillStyle = g; c.fillRect(0, 0, 1080, 1920);
+}
+function glow(c, x, y, r, col, a) {
+  const g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, `rgba(${col},${a})`); g.addColorStop(1, `rgba(${col},0)`);
+  c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2);
+}
+function snow(c, t, amt = 1, speed = 1, alpha = 0.85) {
+  FLAKES.slice(0, Math.round(FLAKES.length * amt)).forEach((f) => {
+    const y = ((f.y + t * f.sp * speed) % 1960 + 1960) % 1960 - 20, x = f.x + Math.sin(t * 0.9 + f.ph) * f.dr;
+    c.fillStyle = `rgba(235,242,255,${alpha * (0.5 + 0.5 * Math.sin(f.ph) ** 2)})`; c.beginPath(); c.arc(x, y, f.r, 0, 7); c.fill();
+  });
+}
+function ground(c, y, col, wave = 18) {
+  c.beginPath(); c.moveTo(0, 1920); for (let x = 0; x <= 1080; x += 30) c.lineTo(x, y + Math.sin(x * 0.006 + 1) * wave);
+  c.lineTo(1080, 1920); c.closePath(); c.fillStyle = col; c.fill();
+}
+function crane(c, x, base, h, col) {
+  c.strokeStyle = col; c.fillStyle = col; c.lineWidth = 5;
+  const w = 34; c.strokeRect(x - w / 2, base - h, w, h);
+  for (let y = base; y > base - h; y -= 40) { c.beginPath(); c.moveTo(x - w / 2, y); c.lineTo(x + w / 2, y - 40); c.stroke(); }
+  c.fillRect(x - 160, base - h - 16, 620, 16); // strela
+  c.beginPath(); c.moveTo(x, base - h - 90); c.lineTo(x - 150, base - h - 12); c.moveTo(x, base - h - 90); c.lineTo(x + 440, base - h - 12); c.lineWidth = 3; c.stroke();
+  c.fillRect(x - 5, base - h - 95, 10, 85); c.fillRect(x - 150, base - h - 10, 60, 50);
+  c.lineWidth = 2; c.beginPath(); c.moveTo(x + 330, base - h); c.lineTo(x + 330, base - h + 260); c.stroke(); c.fillRect(x + 318, base - h + 255, 24, 22);
+}
+function frame(c, x, base, cols, floors, cw, fh, col, lit, t) {
+  c.fillStyle = col;
+  for (let f = 0; f < floors; f++) for (let k = 0; k < cols; k++) {
+    const X = x + k * cw, Y = base - (f + 1) * fh;
+    c.fillRect(X, Y, cw, 8); c.fillRect(X, Y, 10, fh);
+    if (lit && ((f * 7 + k * 3) % 5 === 0)) { c.fillStyle = `rgba(255,190,110,${0.5 + 0.2 * Math.sin(t * 2 + f + k)})`; c.fillRect(X + 16, Y + 16, cw - 22, fh - 22); c.fillStyle = col; }
+  }
+  c.fillRect(x + cols * cw, base - floors * fh, 10, floors * fh);
+}
+function lamp(c, x, base, h, t) {
+  c.fillStyle = '#05070f'; c.fillRect(x - 5, base - h, 10, h); c.fillRect(x - 5, base - h, 70, 8);
+  const g = c.createLinearGradient(0, base - h, 0, base);
+  g.addColorStop(0, 'rgba(255,214,150,0.45)'); g.addColorStop(1, 'rgba(255,214,150,0.02)');
+  c.fillStyle = g; c.beginPath(); c.moveTo(x + 50, base - h + 8); c.lineTo(x + 70, base - h + 8); c.lineTo(x + 250, base); c.lineTo(x - 130, base); c.closePath(); c.fill();
+  glow(c, x + 60, base - h + 10, 90, '255,220,160', 0.8 + 0.05 * Math.sin(t * 9));
+}
+
+// Odam siluetı. Pozalar birliklarda (tikka bölsa bo'yi ~180), (0,0) = oyoq ostı.
+const POSES = {
+  cold:  { head: [0, -166], neck: [0, -142], hip: [0, -88], arms: [[[-18, -122], [10, -126]], [[18, -122], [-10, -128]]], legs: [[[-6, -46], [-9, 0]], [[6, -46], [9, 0]]] },
+  sit:   { head: [22, -112], neck: [12, -96], hip: [-10, -52], arms: [[[22, -60], [24, -96]], [[28, -58], [30, -94]]], legs: [[[32, -52], [34, 0]], [[40, -50], [44, 0]]] },
+  stand: { head: [0, -168], neck: [0, -144], hip: [0, -88], arms: [[[-16, -114], [-18, -84]], [[16, -114], [18, -84]]], legs: [[[-6, -46], [-8, 0]], [[6, -46], [8, 0]]] },
+  carry: { head: [4, -164], neck: [2, -142], hip: [-2, -88], arms: [[[22, -158], [10, -178]], [[18, -116], [30, -100]]], legs: [[[-10, -46], [-24, 0]], [[12, -48], [20, 0]]] },
+  proud: { head: [0, -170], neck: [0, -146], hip: [0, -88], arms: [[[-30, -170], [-52, -200]], [[30, -170], [52, -200]]], legs: [[[-10, -46], [-16, 0]], [[10, -46], [16, 0]]] },
+};
+function walkPose(t) {
+  const s = Math.sin(t * 5), s2 = Math.cos(t * 5);
+  return { head: [6, -168 + Math.abs(s) * 2], neck: [4, -144], hip: [0, -88], arms: [[[-14 * s, -114], [-26 * s, -88]], [[14 * s, -114], [26 * s, -88]]],
+    legs: [[[16 * s, -46], [26 * s, s2 > 0 ? -4 : 0]], [[-16 * s, -46], [-26 * s, 0]]] };
+}
+function person(c, x, y, sc, P, col, o = {}) {
+  c.save(); c.translate(x, y); c.scale(sc * (o.flip ? -1 : 1), sc);
+  c.strokeStyle = col; c.fillStyle = col; c.lineCap = 'round'; c.lineJoin = 'round';
+  const L = (pts, w) => { c.lineWidth = w; c.beginPath(); c.moveTo(...pts[0]); pts.slice(1).forEach((p) => c.lineTo(...p)); c.stroke(); };
+  const hipL = [P.hip[0] - 6, P.hip[1]], hipR = [P.hip[0] + 6, P.hip[1]], sh = [P.neck[0], P.neck[1] + 4];
+  L([hipL, ...P.legs[0]], 16); L([hipR, ...P.legs[1]], 16);
+  if (o.wide) { // keng yelkali kostyum
+    const [nx, ny] = P.neck, hy = P.hip[1];
+    c.beginPath(); c.moveTo(nx - 12, ny - 6); c.quadraticCurveTo(nx - 44, ny - 2, nx - 46, ny + 22); c.lineTo(nx - 36, hy + 10);
+    c.lineTo(nx + 36, hy + 10); c.lineTo(nx + 46, ny + 22); c.quadraticCurveTo(nx + 44, ny - 2, nx + 12, ny - 6); c.closePath(); c.fill();
+  } else L([P.neck, P.hip], 34);
+  L([sh, ...P.arms[0]], 13); L([sh, ...P.arms[1]], 13);
+  c.beginPath(); c.arc(P.head[0], P.head[1], 14, 0, 7); c.fill();
+  if (o.hat) { c.beginPath(); c.arc(P.head[0], P.head[1] - 4, 16, Math.PI, 0); c.fill(); c.fillRect(P.head[0] - 21, P.head[1] - 5, 42, 5); }
+  if (o.load) { c.fillRect(P.arms[0][1][0] - 26, P.arms[0][1][1] - 18, 52, 26); }
+  if (o.bag) { c.fillRect(P.arms[1][1][0] - 10, P.arms[1][1][1] - 2, 22, 30); }
+  c.restore();
+}
+function cam(c, lt, z = 0.012) { const s = 1 + lt * z; c.translate(540, 1200); c.scale(s, s); c.translate(-540, -1200); }
+function topShade(c) { const g = c.createLinearGradient(0, 0, 0, 1000); g.addColorStop(0, 'rgba(0,0,0,0.45)'); g.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = g; c.fillRect(0, 0, 1080, 1000); }
+function breath(c, x, y, t) {
+  for (let i = 0; i < 4; i++) { const p = ((t * 0.7 + i / 4) % 1); c.fillStyle = `rgba(230,238,255,${0.28 * (1 - p)})`; c.beginPath(); c.arc(x + p * 60, y - p * 40, 8 + p * 26, 0, 7); c.fill(); }
+}
+
+// ---- Sahnalar ----
+const SCENES = {
+  cold(c, t, lt) {
+    sky(c, [[0, '#050814'], [0.6, '#122040'], [1, '#2a3d63']]);
+    c.save(); cam(c, lt);
+    glow(c, 820, 330, 120, '220,230,255', 0.35); c.fillStyle = '#dfe7ff'; c.beginPath(); c.arc(820, 330, 34, 0, 7); c.fill();
+    crane(c, 230, 1560, 820, '#0b1224');
+    frame(c, 560, 1560, 4, 7, 110, 100, '#0d1530', true, t);
+    lamp(c, 300, 1600, 420, t);
+    ground(c, 1580, '#c9d4ea'); ground(c, 1640, '#a8b6d2', 10);
+    person(c, 400, 1640, 2.0, POSES.cold, '#05070f', { hat: true });
+    breath(c, 410, 1300, t);
+    c.restore(); snow(c, t, 1, 1); topShade(c);
+  },
+  tired(c, t, lt) {
+    sky(c, [[0, '#04060f'], [0.7, '#0f1a33'], [1, '#1d2a48']]);
+    c.save(); cam(c, lt, 0.015);
+    c.strokeStyle = '#0c1428'; c.lineWidth = 12; // ilmoq/lesa
+    for (let x = 60; x < 1080; x += 190) { c.beginPath(); c.moveTo(x, 700); c.lineTo(x, 1560); c.stroke(); }
+    for (let y = 760; y < 1560; y += 200) { c.beginPath(); c.moveTo(0, y); c.lineTo(1080, y); c.stroke(); }
+    lamp(c, 470, 1640, 760, t);
+    ground(c, 1620, '#b9c5de', 6);
+    c.fillStyle = '#3a2a2a'; for (let r = 0; r < 3; r++) for (let k = 0; k < 4 - r % 2; k++) c.fillRect(470 + k * 64 + (r % 2) * 32, 1560 - r * 30, 60, 26); // ğişt
+    c.fillStyle = '#05070f'; c.fillRect(470, 1588, 256, 40);
+    person(c, 590, 1590 + 6, 2.0, POSES.sit, '#05070f', { hat: true });
+    breath(c, 650, 1360, t);
+    c.restore(); snow(c, t, 0.7, 0.8); topShade(c);
+  },
+  suit(c, t, lt) {
+    sky(c, [[0, '#1a0f08'], [1, '#3a2312']]);
+    c.save(); cam(c, lt, 0.01);
+    // deraza: kecha şahar
+    c.fillStyle = '#0b1530'; c.fillRect(110, 880, 860, 560);
+    let x = 110; CITY.forEach((b, i) => { if (x > 970) return; const w = Math.min(b.w, 970 - x); c.fillStyle = '#060b1c'; c.fillRect(x, 1440 - b.h, w, b.h);
+      b.lit.forEach((l, j) => { const wx = x + 8 + (j % 3) * 16, wy = 1440 - b.h + 12 + Math.floor(j / 3) * 26; if (l && wx < x + w - 10 && wy < 1430) { c.fillStyle = 'rgba(255,210,130,0.75)'; c.fillRect(wx, wy, 8, 12); } }); x += w + 6; });
+    c.fillStyle = '#1a0f08'; c.fillRect(110, 1150, 860, 14); c.fillRect(533, 880, 14, 560);
+    c.strokeStyle = '#2b1a0d'; c.lineWidth = 26; c.strokeRect(110, 880, 860, 560);
+    glow(c, 820, 1380, 300, '255,180,90', 0.35);
+    // kreslo va odam
+    c.fillStyle = '#4a2a16'; c.beginPath(); c.roundRect(370, 1060, 340, 480, 50); c.fill(); glow(c, 540, 1250, 260, '255,190,120', 0.35);
+    person(c, 540, 1760, 2.8, POSES.cold, '#1b2233', { wide: true });
+    c.fillStyle = '#e9e2d6'; c.beginPath(); c.moveTo(523, 1362); c.lineTo(557, 1362); c.lineTo(540, 1418); c.closePath(); c.fill(); // köylak yoqasi
+    c.fillStyle = '#7a1414'; c.beginPath(); c.moveTo(535, 1368); c.lineTo(545, 1368); c.lineTo(548, 1440); c.lineTo(540, 1452); c.lineTo(532, 1440); c.closePath(); c.fill(); // galstuk
+    // stol va pullar
+    c.fillStyle = '#2a170a'; c.fillRect(60, 1520, 960, 40); c.fillStyle = '#160c05'; c.fillRect(90, 1560, 900, 360);
+    for (let s = 0; s < 5; s++) for (let h = 0; h < 4 - (s % 2); h++) {
+      const X = 170 + s * 34 + (s > 2 ? 520 : 0), Y = 1490 - h * 22;
+      c.fillStyle = '#3f7a46'; c.fillRect(X, Y, 120, 20); c.fillStyle = '#d9c77a'; c.fillRect(X + 50, Y, 16, 20);
+    }
+    glow(c, 860, 1480, 120, '255,210,140', 0.5); c.fillStyle = '#0a0604'; c.fillRect(850, 1440, 12, 80); c.beginPath(); c.moveTo(820, 1440); c.lineTo(892, 1440); c.lineTo(876, 1400); c.lineTo(836, 1400); c.fill();
+    c.restore(); topShade(c);
+  },
+  clean(c, t, lt) {
+    sky(c, [[0, '#0e1838'], [0.55, '#3d4778'], [0.85, '#c98a7a'], [1, '#f0b27a']]);
+    c.save(); cam(c, lt, 0.01);
+    glow(c, 540, 1600, 620, '255,200,140', 0.55);
+    crane(c, 860, 1580, 700, '#141a33');
+    ground(c, 1600, '#d9d4e4'); ground(c, 1660, '#bfb8cf', 8);
+    person(c, 540, 1660, 2.3, POSES.stand, '#0a0b16', { hat: true });
+    glow(c, 540, 1360, 220, '255,230,180', 0.25);
+    c.restore(); snow(c, t, 0.35, 0.6, 0.7); topShade(c);
+  },
+  carry(c, t, lt) {
+    sky(c, [[0, '#18234a'], [0.6, '#6a5c8a'], [0.88, '#e4a07a'], [1, '#f7c28a']]);
+    c.save(); cam(c, lt, 0.008);
+    glow(c, 760, 1580, 520, '255,205,140', 0.6);
+    frame(c, 60, 1580, 3, 6, 120, 110, '#1b1e3a', false, t);
+    ground(c, 1600, '#e3d9e0'); ground(c, 1670, '#cbbcc8', 8);
+    const px = 380 + lt * 40, P = walkPose(t); P.arms[0] = POSES.carry.arms[0]; P.head = [6, -166];
+    person(c, px, 1650, 2.2, P, '#0b0c18', { hat: true, load: true });
+    c.restore(); snow(c, t, 0.2, 0.5, 0.6); topShade(c);
+  },
+  walk(c, t, lt) {
+    sky(c, [[0, '#2a3a74'], [0.55, '#9a7aa0'], [0.85, '#f2b07c'], [1, '#ffd29a']]);
+    c.save(); cam(c, lt, 0.008);
+    glow(c, 540, 1560, 640, '255,214,150', 0.7); c.fillStyle = 'rgba(255,240,200,0.95)'; c.beginPath(); c.arc(540, 1580, 80, 0, 7); c.fill();
+    ground(c, 1600, '#efe0da', 10); ground(c, 1680, '#dccac6', 6);
+    const px = 300 + lt * 70;
+    c.fillStyle = 'rgba(40,30,50,0.25)'; c.beginPath(); c.ellipse(px - 140, 1648, 170, 12, 0, 0, 7); c.fill(); // soya
+    person(c, px, 1650, 2.1, walkPose(t), '#0d0c18', { hat: true, bag: true });
+    c.restore(); topShade(c);
+  },
+  proud(c, t, lt) {
+    sky(c, [[0, '#3a5aa0'], [0.5, '#c79aa8'], [0.8, '#ffc58a'], [1, '#ffe2b0']]);
+    c.save(); cam(c, lt, 0.006);
+    const sy = 1560 - ease(lt / 5) * 90;
+    glow(c, 540, sy, 760, '255,222,160', 0.85); c.fillStyle = '#fff3d6'; c.beginPath(); c.arc(540, sy, 110, 0, 7); c.fill();
+    for (let i = 0; i < 12; i++) { const a = -Math.PI + i * Math.PI / 11 + lt * 0.02; c.strokeStyle = 'rgba(255,240,200,0.12)'; c.lineWidth = 30; c.beginPath(); c.moveTo(540 + Math.cos(a) * 140, sy + Math.sin(a) * 140); c.lineTo(540 + Math.cos(a) * 1200, sy + Math.sin(a) * 1200); c.stroke(); }
+    c.beginPath(); c.moveTo(0, 1920); c.lineTo(0, 1700); c.quadraticCurveTo(540, 1520, 1080, 1700); c.lineTo(1080, 1920); c.closePath(); c.fillStyle = '#1a1424'; c.fill();
+    const k = ease((lt - 1.2) / 1.2), P = JSON.parse(JSON.stringify(POSES.stand));
+    P.arms = POSES.stand.arms.map((arm, i) => arm.map((pt, j) => [lerp(pt[0], POSES.proud.arms[i][j][0], k), lerp(pt[1], POSES.proud.arms[i][j][1], k)]));
+    person(c, 540, 1612, 1.9, P, '#120e1c', { hat: true });
+    c.restore(); topShade(c);
+  },
+};
+
+// ---- Kadr ----
+const cv = document.getElementById('cv'), cx = cv.getContext('2d');
+const off = document.createElement('canvas'); off.width = 1080; off.height = 1920; const ox = off.getContext('2d');
+const FADE = 0.7;
+window.render = function (t) {
+  const i = Math.max(0, built.findIndex((s) => t >= s.a && t < s.b)), cur = built[i];
+  cx.save(); SCENES[cur.scene](cx, t, t - cur.a); cx.restore();
+  if (i > 0 && t - cur.a < FADE) { // oldingi sahnadan yumşoq ötiş
+    const prev = built[i - 1]; ox.save(); SCENES[prev.scene](ox, t, t - prev.a); ox.restore();
+    cx.globalAlpha = 1 - ease((t - cur.a) / FADE); cx.drawImage(off, 0, 0); cx.globalAlpha = 1;
+  }
+  for (const s of built) {
+    const lt = t - s.a;
+    if (t < s.a || t >= s.b) { s.el.style.opacity = 0; continue; }
+    const out = clamp((s.b - t) / 0.4); s.el.style.opacity = out;
+    for (const it of s.items) it.words.forEach((w, j) => {
+      const p = ease((lt - it.delay - j * 0.11) / 0.5);
+      w.style.opacity = p; w.style.transform = `translateY(${(1 - p) * 36}px)`; w.style.filter = p < 1 ? `blur(${(1 - p) * 7}px)` : 'none';
+    });
+  }
+};
+document.body.offsetHeight;
+window.render(0);
+</script>
+</body>
+</html>
