@@ -1,8 +1,8 @@
 import wave, numpy as np, json
-w=wave.open('cfull.wav'); sr=w.getframerate(); x=np.frombuffer(w.readframes(w.getnframes()),dtype=np.int16).astype(np.float32)/32768; w.close()
+import sys; w=wave.open(sys.argv[1] if len(sys.argv)>1 else 'cfull.wav'); sr=w.getframerate(); x=np.frombuffer(w.readframes(w.getnframes()),dtype=np.int16).astype(np.float32)/32768; w.close()
 m=json.load(open('segs_full.json'))
 # card -> segment index ranges (1-based inclusive), card 5 = "Yöq, döstim"
-CARDS=[(1,2),(3,6),(7,8),(9,11),(12,13),(14,16),(17,19),(20,25),(26,27),(28,28),(29,30),(31,31)]
+CARDS=[(1,2),(3,6),(7,8),(9,11),(12,13),(15,16),(17,19),(20,25),(26,27),(28,28),(29,30),(31,31)]
 PAD=.04; LEAD=1.4; TAIL=3.0
 out=[np.zeros(int(LEAD*sr),np.float32)]; t=LEAD; tl=[]
 def piece(a,b):
@@ -23,7 +23,7 @@ for ci,(s0,s1) in enumerate(CARDS):
         out.append(np.zeros(int(gap*sr),np.float32)); t+=gap
 out.append(np.zeros(int(TAIL*sr),np.float32)); t+=TAIL
 y=np.concatenate(out)
-w=wave.open('voice_final.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes((np.clip(y,-1,1)*32767).astype(np.int16).tobytes()); w.close()
-json.dump({'dur':round(t,2),'cards':tl},open('timeline.json','w'))
+w=wave.open(sys.argv[2] if len(sys.argv)>2 else 'voice_final.wav','wb'); w.setnchannels(1); w.setsampwidth(2); w.setframerate(sr); w.writeframes((np.clip(y,-1,1)*32767).astype(np.int16).tobytes()); w.close()
+json.dump({'dur':round(t,2),'cards':tl},open(sys.argv[3] if len(sys.argv)>3 else 'timeline.json','w'))
 print('voice length',round(t,2))
 for i,c in enumerate(tl,1): print(i,c['segs'][0][0],'-',c['segs'][-1][1])

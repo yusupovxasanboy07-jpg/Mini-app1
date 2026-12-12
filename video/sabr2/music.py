@@ -15,11 +15,14 @@ def env(t0, t1, att, rel):
     return e * e * (3 - 2 * e)
 def tone(buf, f, t0, t1, amp, att=1.5, rel=1.5, parts=6, tilt=1.7, det=.0022):
     a, b = max(0, int((t0 - .01) * SR)), min(N, int((t1 + .01) * SR)); t = tt[a:b]; e = env(t0, t1, att, rel)[a:b]
-    for ch, d in ((0, 1 - det), (1, 1 + det)):
+    # three slightly detuned voices per channel (soft chorus), slow breathing swell
+    swell = 1 + .12 * np.sin(2 * np.pi * .13 * t + f)
+    for ch, side in ((0, -1), (1, 1)):
         s = np.zeros(b - a)
-        for k in range(1, parts + 1):
-            s += np.sin(2 * np.pi * f * k * d * t + k * 1.3 + ch) / k ** tilt
-        buf[ch, a:b] += amp * e * s
+        for v, dv in enumerate((-det * 1.6, side * det * .4, det * 1.6)):
+            for k in range(1, parts + 1):
+                s += np.sin(2 * np.pi * f * k * (1 + dv) * t + k * 1.3 + ch + v * 2.1) / k ** tilt
+        buf[ch, a:b] += amp / 1.7 * e * s * swell
 def pluck(buf, f, t0, amp, dec=2.2, pan=0):
     a = int(t0 * SR); b = min(N, a + int(4 * SR)); t = tt[a:b] - t0
     s = sum(np.sin(2 * np.pi * f * k * t) * np.exp(-t * dec * k ** .7) / k ** 1.4 for k in range(1, 6))
