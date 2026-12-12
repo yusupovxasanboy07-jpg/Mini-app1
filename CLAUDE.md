@@ -80,7 +80,7 @@ Environment Variables'ga qo'yadi. Deploydan keyin bot `scripts/setup-bot.mjs` or
 ## Videolar (Instagram Reels / YouTube Shorts)
 
 `video/<nom>/index.html` — 1080x1920 sahifa, `window.render(t)` va `window.DURATION` bilan kadrma-kadr chiziladi.
-Render: `node video/render.cjs video/promo1 /tmp/out.mp4 30` (Playwright + ffmpeg, jim audio trek qo'shiladi —
+Render: `node video/render.cjs video/promo1 /tmp/out.mp4 30` (motivatsion videolar: `node video/render.cjs video/motiv /tmp/out.mp4 30 03-uzoqda`, ssenariylar `video/motiv/data/*.js` da; mavzular: `light`, `snow`, `petal`; egasi oyat/hadissiz, hayotiy misollar xohlaydi) (Playwright + ffmpeg, jim audio trek qo'shiladi —
 musiqani egasi Instagram/YouTube ichida qo'shadi). Tezkor ko'rib chiqish: `--preview`. `video/` Vercel'ga yuklanmaydi.
 Egasi faqat animatsion video xohlaydi (kamera yo'q), til — o'zbekcha (yangi alifbo).
 
