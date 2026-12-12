@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8" />
+<!-- Draws the demo catalogue pictures. Rendered to JPG by scripts/make-images.cjs -->
+<style>html,body{margin:0;width:800px;height:1000px;overflow:hidden;background:#fff}svg{display:block}</style>
+</head><body><div id="out"></div>
+<script>
+const shade = (hex, k) => { const n = parseInt(hex.slice(1), 16); let r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const f = (c) => Math.max(0, Math.min(255, Math.round(k >= 0 ? c + (255 - c) * k : c * (1 + k))));
+  return '#' + [f(r), f(g), f(b)].map((c) => c.toString(16).padStart(2, '0')).join(''); };
+const defs = (c, id = 'g') => `<linearGradient id="${id}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${shade(c, .14)}"/><stop offset=".55" stop-color="${c}"/><stop offset="1" stop-color="${shade(c, -.28)}"/></linearGradient>`;
+const stroke = (c) => shade(c, -.35);
+const wrap = (bg, inner, d = '') => `<svg xmlns="http://www.w3.org/2000/svg" width="800" height="1000" viewBox="0 0 800 1000">
+<defs>${d}<radialGradient id="bg" cx=".5" cy=".38" r=".8"><stop offset="0" stop-color="${shade(bg, .35)}"/><stop offset="1" stop-color="${bg}"/></radialGradient>
+<radialGradient id="sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".22"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>
+<filter id="soft"><feGaussianBlur stdDeviation="1.2"/></filter></defs>
+<rect width="800" height="1000" fill="url(#bg)"/><ellipse cx="400" cy="900" rx="300" ry="34" fill="url(#sh)"/>${inner}</svg>`;
+
+// --- garments (drawn for an 800x1000 canvas) ---
+function tshirt(c, o = {}) {
+  const s = stroke(c);
+  return wrap(o.bg || '#e9e6e1', `
+  <path d="M255 230 L330 205 Q400 245 470 205 L545 230 L670 330 L610 420 L555 385 L558 800 Q400 820 242 800 L245 385 L190 420 L130 330 Z" fill="url(#g)" stroke="${s}" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M330 205 Q400 265 470 205 Q400 290 330 205Z" fill="${shade(c, -.2)}"/>
+  <path d="M332 208 Q400 272 468 208" fill="none" stroke="${s}" stroke-width="3"/>
+  <path d="M245 385 L250 340 M555 385 L550 340" stroke="${s}" stroke-width="2" opacity=".5"/>
+  <path d="M300 450 Q330 620 310 790 M500 460 Q470 640 495 795" stroke="${shade(c, -.12)}" stroke-width="10" fill="none" opacity=".35" filter="url(#soft)"/>
+  ${o.print || ''}`, defs(c));
+}
+function hoodie(c, o = {}) {
+  const s = stroke(c);
+  return wrap(o.bg || '#e6e3de', `
+  <path d="M290 230 Q300 120 400 115 Q500 120 510 230 Z" fill="${shade(c, -.25)}" stroke="${s}" stroke-width="3"/>
+  <path d="M250 230 L330 200 Q400 260 470 200 L550 230 L640 330 L690 700 L620 715 L585 420 L570 820 Q400 850 230 820 L215 420 L180 715 L110 700 L160 330 Z" fill="url(#g)" stroke="${s}" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M320 205 Q400 330 480 205 Q470 150 400 145 Q330 150 320 205Z" fill="${shade(c, -.32)}" stroke="${s}" stroke-width="3"/>
+  <path d="M378 262 L372 360 M422 262 L428 360" stroke="${shade(c, .5)}" stroke-width="5" stroke-linecap="round"/>
+  <path d="M290 600 L510 600 L540 740 L260 740 Z" fill="${shade(c, -.08)}" stroke="${s}" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M230 820 Q400 850 570 820 L572 795 Q400 822 228 795 Z" fill="${shade(c, -.18)}"/>
+  <path d="M110 700 L180 715 L182 690 L113 676Z M690 700 L620 715 L618 690 L687 676Z" fill="${shade(c, -.2)}"/>
+  ${o.print || ''}`, defs(c));
+}
+function puffer(c, o = {}) {
+  const s = stroke(c); let q = '';
+  for (let y = 300; y < 820; y += 75) q += `<path d="M228 ${y} Q400 ${y + 18} 572 ${y}" stroke="${shade(c, -.38)}" stroke-width="4" fill="none"/>`;
+  for (let y = 360; y < 700; y += 80) q += `<path d="M150 ${y} L215 ${y + 8} M650 ${y} L585 ${y + 8}" stroke="${shade(c, -.38)}" stroke-width="4"/>`;
+  return wrap(o.bg || '#e4e7ea', `
+  <path d="M235 215 L320 185 L480 185 L565 215 L655 320 L700 720 L620 735 L588 430 L585 835 Q400 870 215 835 L212 430 L180 735 L100 720 L145 320 Z" fill="url(#g)" stroke="${s}" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M318 120 L482 120 L488 215 Q400 240 312 215 Z" fill="${shade(c, -.1)}" stroke="${s}" stroke-width="3"/>
+  ${q}
+  <path d="M400 125 L400 850" stroke="${shade(c, .35)}" stroke-width="5"/>
+  <rect x="392" y="130" width="16" height="30" rx="4" fill="#c9c9c9"/>
+  <path d="M100 720 L180 735 L184 705 L104 690Z M700 720 L620 735 L616 705 L696 690Z" fill="${shade(c, -.25)}"/>`, defs(c));
+}
+function bomber(c, o = {}) {
+  const s = stroke(c), rib = o.rib || '#1d1d1d';
+  return wrap(o.bg || '#e8e5df', `
+  <path d="M245 205 L330 180 L470 180 L555 205 L650 320 L690 700 L615 712 L585 420 L580 790 Q400 810 220 790 L215 420 L185 712 L110 700 L150 320 Z" fill="url(#g)" stroke="${s}" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M330 180 Q400 225 470 180 L470 160 Q400 205 330 160Z" fill="${rib}"/>
+  <path d="M220 790 Q400 810 580 790 L582 840 Q400 862 218 840Z" fill="${rib}"/>
+  <path d="M110 700 L185 712 L188 760 L106 750Z M690 700 L615 712 L612 760 L694 750Z" fill="${rib}"/>
+  <path d="M400 195 L400 845" stroke="#bdbdbd" stroke-width="5"/>
+  <path d="M250 520 L330 500 M550 520 L470 500" stroke="${s}" stroke-width="4" stroke-linecap="round"/>
+  <path d="M500 260 L560 300 L540 330 L480 290Z" fill="${shade(c, -.15)}" stroke="${s}" stroke-width="2"/>`, defs(c));
+}
+function pants(c, o = {}) {
+  const s = stroke(c), cargo = o.cargo;
+  return wrap(o.bg || '#e9e6e0', `
+  <path d="M265 120 L535 120 L560 860 L430 870 L405 330 L395 330 L370 870 L240 860 Z" fill="url(#g)" stroke="${s}" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M265 120 L535 120 L537 165 L263 165Z" fill="${shade(c, -.12)}" stroke="${s}" stroke-width="2.5"/>
+  <path d="M400 165 L400 320" stroke="${s}" stroke-width="3"/>
+  ${[300, 360, 440, 500].map((x) => `<rect x="${x - 6}" y="112" width="12" height="60" rx="3" fill="${shade(c, -.2)}"/>`).join('')}
+  <path d="M275 175 Q310 230 345 175 M525 175 Q490 230 455 175" stroke="${s}" stroke-width="2.5" fill="none"/>
+  ${cargo ? `<rect x="230" y="470" width="95" height="120" rx="10" fill="${shade(c, -.06)}" stroke="${s}" stroke-width="2.5"/><path d="M230 500 L325 500" stroke="${s}" stroke-width="2.5"/>
+             <rect x="475" y="470" width="95" height="120" rx="10" fill="${shade(c, -.06)}" stroke="${s}" stroke-width="2.5"/><path d="M475 500 L570 500" stroke="${s}" stroke-width="2.5"/>` :
+            `<path d="M265 175 L268 230 M535 175 L532 230" stroke="${shade(c, .45)}" stroke-width="2" stroke-dasharray="6 5"/><path d="M300 330 Q320 600 300 850 M500 330 Q480 600 500 850" stroke="${shade(c, .35)}" stroke-width="6" opacity=".35" fill="none" filter="url(#soft)"/>`}
+  <path d="M240 860 L370 870 L372 840 L242 830Z M560 860 L430 870 L428 840 L558 830Z" fill="${shade(c, -.15)}"/>`, defs(c));
+}
+function sneaker(c, o = {}) {
+  const s = stroke(c), sole = o.sole || '#f4f4f2', acc = o.acc || shade(c, -.3);
+  return wrap(o.bg || '#e7e9ec', `
+  <g transform="translate(0 120)">
+  <path d="M120 600 L700 600 Q720 600 715 640 L705 690 Q700 712 670 712 L150 712 Q118 712 115 690 L108 640 Q106 600 120 600Z" fill="${sole}" stroke="#c9c9c9" stroke-width="3"/>
+  <path d="M120 640 L712 640" stroke="#d7d7d7" stroke-width="4"/>
+  <path d="M128 600 L140 440 Q150 392 205 390 Q255 412 305 402 L352 330 Q385 292 432 304 L470 345 Q560 448 655 492 Q718 522 712 600 Z" fill="url(#g)" stroke="${s}" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M352 330 Q385 292 432 304 L470 345 Q420 350 380 380 Z" fill="${shade(c, -.15)}" stroke="${s}" stroke-width="2.5"/>
+  <path d="M205 390 Q255 412 305 402 L300 430 Q250 440 200 420 Z" fill="${shade(c, -.25)}"/>
+  <path d="M190 560 Q320 480 470 515 Q570 545 660 540" stroke="${acc}" stroke-width="22" fill="none" stroke-linecap="round"/>
+  ${[0, 1, 2, 3].map((i) => `<path d="M${372 + i * 26} ${392 + i * 20} L${410 + i * 28} ${368 + i * 22}" stroke="${shade(c, .6)}" stroke-width="7" stroke-linecap="round"/>`).join('')}
+  <path d="M128 600 L138 470 Q150 430 175 420 L200 560 Z" fill="${shade(c, -.18)}"/>
+  </g>`, defs(c));
+}
+function cap(c, o = {}) {
+  const s = stroke(c);
+  return wrap(o.bg || '#e8e6e2', `
+  <path d="M470 560 Q600 545 700 600 Q720 640 660 655 Q560 670 455 615 Z" fill="${shade(c, -.18)}" stroke="${s}" stroke-width="3" stroke-linejoin="round"/>
+  <path d="M150 600 Q140 330 380 300 Q600 300 620 560 Q520 610 400 615 Q260 620 150 600 Z" fill="url(#g)" stroke="${s}" stroke-width="3"/>
+  <path d="M380 302 Q330 450 345 612 M380 302 Q480 420 500 600" stroke="${shade(c, -.25)}" stroke-width="3" fill="none"/>
+  <circle cx="380" cy="302" r="14" fill="${shade(c, -.2)}"/>
+  <path d="M150 600 Q260 620 400 615 Q520 610 620 560" stroke="${shade(c, -.35)}" stroke-width="6" fill="none"/>
+  ${o.text ? `<text x="420" y="500" text-anchor="middle" font-family="Inter, Arial" font-weight="900" font-size="70" fill="${o.textColor || '#fff'}" letter-spacing="4">${o.text}</text>` : ''}`, defs(c));
+}
+function backpack(c, o = {}) {
+  const s = stroke(c);
+  return wrap(o.bg || '#e6e8e5', `
+  <path d="M330 220 Q330 150 400 150 Q470 150 470 220" stroke="${shade(c, -.3)}" stroke-width="16" fill="none"/>
+  <path d="M240 300 Q240 210 400 210 Q560 210 560 300 L575 820 Q400 850 225 820 Z" fill="url(#g)" stroke="${s}" stroke-width="3"/>
+  <path d="M270 560 L530 560 L540 790 Q400 812 260 790 Z" fill="${shade(c, -.1)}" stroke="${s}" stroke-width="3"/>
+  <path d="M275 600 L525 600" stroke="${shade(c, .5)}" stroke-width="4" stroke-dasharray="1 0"/>
+  <rect x="380" y="585" width="40" height="24" rx="6" fill="#bdbdbd"/>
+  <path d="M250 330 Q400 300 550 330" stroke="${shade(c, -.3)}" stroke-width="4" fill="none"/>
+  <rect x="372" y="318" width="56" height="18" rx="5" fill="#bdbdbd"/>`, defs(c));
+}
+const graphic = (txt, col = '#fff', size = 58, y = 470) => `<text x="400" y="${y}" text-anchor="middle" font-family="Inter, Arial" font-weight="900" font-size="${size}" fill="${col}" letter-spacing="3">${txt}</text>`;
+
+window.ITEMS = {
+  'puffer-black': () => puffer('#2a2b2e', { bg: '#e3e6ea' }),
+  'bomber-olive': () => bomber('#5d6847', { rib: '#23251f' }),
+  'hoodie-grey': () => hoodie('#9a9a9c'),
+  'hoodie-black': () => hoodie('#25262a', { print: graphic('STREET', '#f0e6d2') }),
+  'tee-white': () => tshirt('#f6f5f2', { bg: '#dcd9d3' }),
+  'tee-vintage': () => tshirt('#6f7f8c', { print: graphic('VINTAGE 98', '#f2ebdd', 46, 500) }),
+  'cargo-beige': () => pants('#c8b593', { cargo: 1 }),
+  'jeans-blue': () => pants('#4b6b93'),
+  'sneaker-white': () => sneaker('#f3f2ef', { acc: '#2f2f2f', bg: '#dfe2e6' }),
+  'sneaker-grey': () => sneaker('#8d9096', { sole: '#efefea', acc: '#d9d4c8' }),
+  'cap-black': () => cap('#202124', { text: 'DS', textColor: '#f4f1ea' }),
+  'backpack-sand': () => backpack('#b9a687'),
+  'placeholder': () => wrap('#e8e8e8', `<text x="400" y="520" text-anchor="middle" font-family="Inter, Arial" font-size="60" fill="#aaa">📷</text>`),
+};
+window.draw = (k) => { document.getElementById('out').innerHTML = window.ITEMS[k](); };
+</script></body></html>

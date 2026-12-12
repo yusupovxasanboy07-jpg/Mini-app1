@@ -1,0 +1,8 @@
+{
+  "name": "demo-shop-mini-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Kiyim do'koni uchun Telegram Mini App: tayyor va zakazga kiyimlar, kargo hisoblash, admin bot",
+  "engines": { "node": ">=20" }
+}

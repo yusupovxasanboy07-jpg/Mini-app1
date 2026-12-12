@@ -1,0 +1,14 @@
+[
+  { "id": "d01", "name": "Puxovik «Arctic»", "cat": "jacket", "type": "order", "price": 55, "weight": 1.5, "days": "12–15", "sizes": ["S", "M", "L", "XL", "XXL"], "img": ["/assets/img/puffer-black.jpg"], "isNew": true },
+  { "id": "d02", "name": "Bomber kurtka «Olive»", "cat": "jacket", "type": "stock", "price": 48, "sizes": ["M", "L", "XL"], "img": ["/assets/img/bomber-olive.jpg"] },
+  { "id": "d03", "name": "Oversize hudi «Basic»", "cat": "hoodie", "type": "stock", "price": 28, "sizes": ["S", "M", "L", "XL"], "img": ["/assets/img/hoodie-grey.jpg"] },
+  { "id": "d04", "name": "Hudi «Street»", "cat": "hoodie", "type": "order", "price": 32, "weight": 0.8, "days": "12–15", "sizes": ["S", "M", "L", "XL", "XXL"], "img": ["/assets/img/hoodie-black.jpg"], "isNew": true },
+  { "id": "d05", "name": "Oversize futbolka «White»", "cat": "tshirt", "type": "stock", "price": 12, "sizes": ["S", "M", "L", "XL"], "img": ["/assets/img/tee-white.jpg"] },
+  { "id": "d06", "name": "Futbolka «Vintage 98»", "cat": "tshirt", "type": "order", "price": 15, "weight": 0.3, "days": "10–15", "sizes": ["M", "L", "XL"], "img": ["/assets/img/tee-vintage.jpg"] },
+  { "id": "d07", "name": "Kargo şim «Sand»", "cat": "pants", "type": "order", "price": 30, "weight": 0.7, "days": "12–15", "sizes": ["S", "M", "L", "XL"], "img": ["/assets/img/cargo-beige.jpg"], "isNew": true },
+  { "id": "d08", "name": "Baggy jinsi «Blue»", "cat": "pants", "type": "stock", "price": 35, "sizes": ["S", "M", "L"], "img": ["/assets/img/jeans-blue.jpg"] },
+  { "id": "d09", "name": "Krossovka «Runner White»", "cat": "shoes", "type": "order", "price": 60, "weight": 1.2, "days": "15–20", "sizes": ["39", "40", "41", "42", "43", "44"], "img": ["/assets/img/sneaker-white.jpg"] },
+  { "id": "d10", "name": "Krossovka «Grey Street»", "cat": "shoes", "type": "stock", "price": 65, "sizes": ["41", "42", "43"], "img": ["/assets/img/sneaker-grey.jpg"] },
+  { "id": "d11", "name": "Kepka «DS Black»", "cat": "acc", "type": "stock", "price": 10, "sizes": ["One size"], "img": ["/assets/img/cap-black.jpg"] },
+  { "id": "d12", "name": "Ryukzak «Sand»", "cat": "acc", "type": "order", "price": 25, "weight": 0.6, "days": "12–15", "sizes": ["One size"], "img": ["/assets/img/backpack-sand.jpg"] }
+]
