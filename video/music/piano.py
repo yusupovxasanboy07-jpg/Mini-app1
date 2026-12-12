@@ -1,13 +1,11 @@
 """Videoga mos fortepiano kuyi (o'zimiz yozgan, mualliflik huquqi muammosi yo'q).
-Ishlatish: python video/music/piano.py out.wav
+Ishlatish: python video/music/piano.py out.wav [ota|fasl]
 Akkordlar sahnalarga moslangan (video/sahna/data/02-ota.js): sekin boşlanadi, oxirida yorug' major bilan tugaydi.
 """
 import sys, wave
 import numpy as np
 
 SR = 44100
-DUR = 35.0
-N = int(SR * DUR)
 rng = np.random.default_rng(3)
 
 def midi_hz(m):
@@ -36,7 +34,6 @@ def pad(ms, length, vel=0.08):
     env = np.minimum(1, t / 1.2) * np.minimum(1, (length - t) / 1.2).clip(0)
     return out * env * vel / len(ms)
 
-L = np.zeros(N + SR * 6); R = np.zeros_like(L)
 def add(sig, at, pan=0.0):
     i = max(0, int(at * SR)); j = i + len(sig)
     L[i:j] += sig * (1 - pan) ** 0.5; R[i:j] += sig * (1 + pan) ** 0.5
@@ -46,16 +43,29 @@ CH = {
     'Am': [45, 52, 57, 60, 64], 'F': [41, 48, 53, 57, 60], 'C': [36, 43, 48, 52, 55], 'G': [43, 50, 55, 59, 62],
     'Dm': [38, 45, 50, 53, 57], 'E': [40, 47, 52, 56, 59], 'Fmaj7': [41, 48, 52, 57, 60], 'Csus': [36, 43, 48, 53, 55],
 }
-# (boşlaniş, akkord, uslub, melodiya notalari)
-PLAN = [
+# (boşlaniş, akkord, uslub, melodiya notalari) — har bir video uçun alohida reja
+PLANS = {
+  'ota': (35.0, [
     (0.0, 'Am', 'sparse', []), (2.3, 'F', 'sparse', []),
     (4.6, 'C', 'sparse', [67]), (7.0, 'G', 'sparse', [71, 69]),
     (9.4, 'Dm', 'sparse', [69]), (11.4, 'E', 'sparse', [68, 71]),
     (13.4, 'Am', 'flow', [72, 71]), (15.7, 'F', 'flow', [69, 72]),
     (18.0, 'C', 'full', [76, 74, 72]), (20.5, 'G', 'full', [74, 71]),
     (23.0, 'Fmaj7', 'full', [72, 76]), (25.2, 'G', 'full', [74, 79]),
-    (27.4, 'C', 'full', [76, 79]), (29.3, 'F', 'full', [77, 76]), (31.2, 'Csus', 'flow', [77]), (32.6, 'C', 'end', [79, 76]),
-]
+    (27.4, 'C', 'full', [76, 79]), (29.3, 'F', 'full', [77, 76]), (31.2, 'Csus', 'flow', [77]), (32.6, 'C', 'end', [79, 76])]),
+  'fasl': (37.0, [
+    (0.0, 'Am', 'sparse', []), (2.1, 'F', 'sparse', []),
+    (4.2, 'C', 'sparse', [67]), (6.0, 'G', 'sparse', [71]),
+    (7.8, 'Am', 'sparse', [72]), (9.6, 'F', 'sparse', [69]),
+    (11.4, 'C', 'sparse', [67, 72]), (13.2, 'G', 'sparse', [71]),
+    (15.0, 'Dm', 'sparse', [69]), (17.3, 'E', 'sparse', [68, 71]),
+    (19.6, 'F', 'flow', [72, 76]), (21.9, 'C', 'flow', [76, 79]),
+    (24.2, 'Am', 'full', [76, 72]), (26.8, 'G', 'full', [74, 79]),
+    (29.4, 'F', 'full', [77, 76]), (31.3, 'G', 'full', [79, 74]), (33.0, 'Csus', 'flow', [77]), (34.2, 'C', 'end', [79, 76])]),
+}
+DUR, PLAN = PLANS[sys.argv[2] if len(sys.argv) > 2 else 'ota']
+N = int(SR * DUR)
+L = np.zeros(N + SR * 6); R = np.zeros_like(L)
 for k, (at, name, style, mel) in enumerate(PLAN):
     nxt = PLAN[k + 1][0] if k + 1 < len(PLAN) else DUR
     d = nxt - at; ns = CH[name]
