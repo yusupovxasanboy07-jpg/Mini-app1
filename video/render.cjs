@@ -1,13 +1,16 @@
 // Renders a video page (with window.render(t) and window.DURATION) to an MP4.
-// Usage: node video/render.cjs video/promo1 out.mp4 [fps]
-//        node video/render.cjs video/promo1 --preview   (only 5 still frames)
+// Usage: node video/render.cjs video/promo1 out.mp4 [fps] [--audio song.mp3 [--audio-start 6]]
+//        node video/render.cjs video/promo1 --preview [--at 1,5.5,9]   (still frames only)
+// Without --audio a silent track is added (music is added later in Instagram/YouTube).
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
 const fs = require('fs'), path = require('path'), http = require('http');
 
 const dir = path.resolve(process.argv[2]);
 const outArg = process.argv[3];
-const fps = Number(process.argv[4] || 30);
+const fps = Number(/^\d+$/.test(process.argv[4] || '') ? process.argv[4] : 30);
+const opt = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : undefined; };
+const audio = opt('--audio'), audioStart = Number(opt('--audio-start') || 0);
 const preview = outArg === '--preview';
 const frames = path.join(dir, '.frames');
 
@@ -26,15 +29,20 @@ const server = http.createServer((q, r) => {
   await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))));
   const dur = await page.evaluate(() => window.DURATION);
   fs.rmSync(frames, { recursive: true, force: true }); fs.mkdirSync(frames);
-  const times = preview ? [1.5, 5.5, 10.5, 15, 19] : Array.from({ length: Math.round(dur * fps) }, (_, i) => i / fps);
+  const at = opt('--at');
+  const times = at ? at.split(',').map(Number) : preview ? Array.from({ length: 8 }, (_, i) => (dur * (i + .6)) / 8.2) : Array.from({ length: Math.round(dur * fps) }, (_, i) => i / fps);
   for (let i = 0; i < times.length; i++) {
     await page.evaluate((t) => window.render(t), times[i]);
     await page.screenshot({ path: path.join(frames, `f${String(i).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 });
   }
   await b.close(); server.close();
   if (preview) return console.log('preview frames in', frames);
+  const sound = audio
+    ? ['-ss', String(audioStart), '-i', path.resolve(audio), '-t', String(dur),
+       '-af', `afade=t=in:d=1,afade=t=out:st=${Math.max(0, dur - 3)}:d=3`]
+    : ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo'];
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(frames, 'f%05d.jpg'),
-    '-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo', '-shortest',
+    ...sound, '-shortest',
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '20', '-pix_fmt', 'yuv420p', '-profile:v', 'high', '-movflags', '+faststart',
     '-c:a', 'aac', '-b:a', '128k', path.resolve(outArg)]);
   fs.rmSync(frames, { recursive: true, force: true });
