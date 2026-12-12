@@ -413,6 +413,46 @@ const SCENES = {
     if (g > 0.85) { const k = clamp((g - 0.85) / 0.15); c.fillStyle = '#ff9fb8'; for (let i = 0; i < 5; i++) { c.beginPath(); c.ellipse(bx + Math.cos(i * 1.256) * 9 * k, 1645 - gh - 6 + Math.sin(i * 1.256) * 9 * k, 7 * k, 7 * k, 0, 0, 7); c.fill(); } }
     c.restore(); topShade(c);
   },
+  bigtree(c, t, lt) {
+    sky(c, [[0, '#5d86cf'], [0.55, '#d7b3c4'], [0.85, '#ffd2a6'], [1, '#ffe6bd']]);
+    c.save(); cam(c, lt, 0.006);
+    glow(c, 540, 1400, 760, '255,226,170', 0.7);
+    ground(c, 1660, '#6f9a5a', 12); ground(c, 1740, '#5a8448', 8);
+    const g = ease(lt / 2.2);
+    tree(c, 600, 1690, 90 + g * 300, 404, '#4a3328', 'bloom', clamp((lt - 1.2) / 1.6), t);
+    person(c, 300, 1700, 1.7, (() => { const P = JSON.parse(JSON.stringify(POSES.stand)); P.head = [8, -170]; return P; })(), '#2a2030', { hat: true });
+    for (let i = 0; i < 30; i++) { const f = FLAKES[i]; const y = ((f.y * 0.5 + t * (40 + f.sp * 0.4)) % 1000) + 850, x = (f.x + t * 20) % 1080;
+      c.save(); c.translate(x, y); c.rotate(t + f.ph); c.fillStyle = `rgba(255,200,215,${0.9 * clamp(lt - 1.5)})`; c.beginPath(); c.ellipse(0, 0, 9, 5, 0, 0, 7); c.fill(); c.restore(); }
+    c.restore(); topShade(c);
+  },
+  headup(c, t, lt) {
+    const k = ease((lt - 1.4) / 1.4);
+    sky(c, [[0, '#1a2550'], [0.6, k > 0 ? `rgb(${lerp(70, 190, k)},${lerp(60, 140, k)},${lerp(110, 150, k)})` : '#463c6e'], [1, `rgb(${lerp(120, 255, k)},${lerp(90, 200, k)},${lerp(110, 150, k)})`]]);
+    c.save(); cam(c, lt, 0.01);
+    glow(c, 540, 1620, 600 + k * 300, '255,214,150', 0.3 + k * 0.5);
+    ground(c, 1650, '#21182a', 10);
+    const P = JSON.parse(JSON.stringify(POSES.stand));
+    P.head = [lerp(14, 0, k), lerp(-150, -170, k)]; P.neck = [lerp(8, 0, k), lerp(-138, -146, k)];
+    P.arms = POSES.stand.arms.map((arm) => arm.map((pt) => [pt[0], pt[1] + (1 - k) * 4]));
+    person(c, 540, 1680, 2.5, P, '#0e0a14', { hat: true });
+    c.restore(); topShade(c);
+  },
+  heaven(c, t, lt) {
+    sky(c, [[0, '#2f5aa8'], [0.5, '#8fb2e0'], [0.85, '#ffe0b0'], [1, '#fff0d0']]);
+    c.save(); cam(c, lt, 0.008);
+    const a = 0.18 + 0.1 * ease(lt / 2);
+    for (let i = 0; i < 7; i++) { // bulutlar orasidan nur
+      const x = 300 + i * 80; c.fillStyle = `rgba(255,244,210,${a * (0.6 + 0.4 * Math.sin(t * 0.8 + i))})`;
+      c.beginPath(); c.moveTo(x, 1060); c.lineTo(x + 40, 1060); c.lineTo(x + 200 + i * 40 - 240, 1700); c.lineTo(x + 60 + i * 40 - 240, 1700); c.closePath(); c.fill();
+    }
+    const cloud = (x, y, s, al) => { c.fillStyle = `rgba(255,255,255,${al})`; [[0, 0, 70], [60, -30, 80], [130, 0, 70], [70, 20, 75], [-50, 15, 50], [180, 20, 50]].forEach(([dx, dy, r]) => { c.beginPath(); c.arc(x + dx * s, y + dy * s, r * s, 0, 7); c.fill(); }); };
+    cloud(140 + lt * 8, 1060, 1.3, 0.9); cloud(620 - lt * 6, 1030, 1.5, 0.92); cloud(-80 + lt * 10, 1240, 1.0, 0.7); cloud(820 - lt * 5, 1260, 0.9, 0.7);
+    glow(c, 540, 1040, 260, '255,250,225', 0.8);
+    c.beginPath(); c.moveTo(0, 1920); c.lineTo(0, 1720); c.quadraticCurveTo(540, 1630, 1080, 1720); c.lineTo(1080, 1920); c.closePath(); c.fillStyle = '#2a2238'; c.fill();
+    const P = JSON.parse(JSON.stringify(POSES.stand)); P.head = [6, -172];
+    person(c, 540, 1690, 1.5, P, '#160f20', { hat: true });
+    c.restore(); topShade(c);
+  },
   proud(c, t, lt) {
     sky(c, [[0, '#3a5aa0'], [0.5, '#c79aa8'], [0.8, '#ffc58a'], [1, '#ffe2b0']]);
     c.save(); cam(c, lt, 0.006);
