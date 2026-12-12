@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="utf-8">
+<title>Motivatsiya — matnli video</title>
+<link rel="stylesheet" href="fonts/fonts.css">
+<style>
+  html, body { margin: 0; width: 1080px; height: 1920px; overflow: hidden; background: #0b1026; }
+  canvas { position: absolute; inset: 0; }
+  #stage { position: absolute; inset: 0; }
+  .slide { position: absolute; left: 90px; right: 90px; top: 0; bottom: 0; display: flex; flex-direction: column;
+    justify-content: center; align-items: center; text-align: center; opacity: 0; color: #fff; }
+  .line { margin: 0; text-wrap: balance; }
+  .w { display: inline-block; opacity: 0; will-change: transform, opacity; }
+  .small { font: 500 46px/1.35 Montserrat, sans-serif; color: rgba(255,255,255,.82); letter-spacing: .5px; }
+  .big { font: 800 96px/1.12 Montserrat, sans-serif; letter-spacing: -1px; text-shadow: 0 6px 40px rgba(0,0,0,.35); }
+  .mid { font: 700 74px/1.2 Montserrat, sans-serif; text-shadow: 0 6px 30px rgba(0,0,0,.35); }
+  .gold { color: #ffd38a; }
+  .quote { font: italic 500 70px/1.32 Lora, serif; color: #fff7e8; text-shadow: 0 4px 30px rgba(0,0,0,.4); }
+  .ref { font: 600 38px/1.3 Montserrat, sans-serif; color: #ffd38a; letter-spacing: 2px; text-transform: uppercase; }
+  .rule { width: 0; height: 4px; border-radius: 2px; background: #ffd38a; margin: 46px auto; }
+  .mark { font: 800 150px/0.6 Lora, serif; color: rgba(255,211,138,.55); height: 80px; }
+  .gap { height: 40px; }
+  .cta { font: 600 40px/1.3 Montserrat, sans-serif; color: rgba(255,255,255,.9); padding: 22px 44px;
+    border: 3px solid rgba(255,211,138,.7); border-radius: 60px; }
+</style>
+</head>
+<body>
+<canvas id="sky" width="1080" height="1920"></canvas>
+<div id="stage"></div>
+<script>
+// ---- Ssenariy (2026 yangi alifbo). Har bir slayd: [boshlanish, tugash, satrlar]. ----
+// Satr: [klass, matn, kechikish(s)]. 'rule' — chiziq, 'gap' — bo'shliq.
+const SLIDES = [
+  [0, 3.8, [['big', 'Işingiz yurişmayaptimi?', 0.2], ['gap'], ['small', 'Unda bu videoni oxirigaça köring', 1.3]]],
+  [3.8, 8.2, [['mid', 'Boşqalar oldinga ketib qolgandek,', 0.1], ['gap'], ['mid', 'siz esa joyingizda turgandeksiz...', 1.4]]],
+  [8.2, 12.4, [['small', 'Lekin bilib qöying:', 0.1], ['gap'], ['big gold', 'rizqingiz heç kimga ötib ketmaydi.', 0.8]]],
+  [12.4, 17.6, [['mark', '“', 0], ['quote', 'Yer yuzidagi har bir jonzotning rizqi faqat Allohning zimmasidadir.', 0.3], ['rule', '', 2.6], ['ref', 'Hud surasi, 6-oyat', 2.8]]],
+  [17.6, 21.6, [['mid', 'Siz harakatni qiling,', 0.1], ['gap'], ['mid gold', 'natijani Allohga topşiring.', 1.2]]],
+  [21.6, 26.4, [['mark', '“', 0], ['quote', 'Albatta, qiyinçilik bilan birga yengillik bor.', 0.3], ['rule', '', 2.0], ['ref', 'Inşiroh surasi, 5-oyat', 2.2]]],
+  [26.4, 32, [['mid', 'Sizning vaqtingiz ham keladi.', 0.1], ['gap'], ['big gold', 'Faqat töxtamang.', 1.3], ['gap'], ['gap'], ['cta', 'Kimga kerak bölsa — ulaşing', 3.0]]],
+];
+window.DURATION = 32;
+window.PREVIEW = [2.6, 7, 11.5, 16.5, 20.8, 25.5, 30.5];
+
+const stage = document.getElementById('stage');
+const built = SLIDES.map(([a, b, lines]) => {
+  const el = document.createElement('div'); el.className = 'slide'; stage.appendChild(el);
+  const items = [];
+  for (const [cls, text = '', delay = 0] of lines) {
+    if (cls === 'gap') { const g = document.createElement('div'); g.className = 'gap'; el.appendChild(g); continue; }
+    if (cls === 'rule') { const r = document.createElement('div'); r.className = 'rule'; el.appendChild(r); items.push({ kind: 'rule', el: r, delay }); continue; }
+    const p = document.createElement('p'); p.className = 'line ' + cls; el.appendChild(p);
+    const words = text.split(' ').map((w, i) => {
+      const s = document.createElement('span'); s.className = 'w'; s.textContent = w; p.appendChild(s);
+      p.appendChild(document.createTextNode(' '));
+      return s;
+    });
+    items.push({ kind: 'words', words, delay, step: cls.includes('quote') ? 0.16 : 0.12 });
+  }
+  return { a, b, el, items };
+});
+
+const clamp = (x) => Math.max(0, Math.min(1, x));
+const ease = (x) => 1 - Math.pow(1 - clamp(x), 3);
+
+// ---- Fon: tong otayotgan osmon ----
+const cv = document.getElementById('sky'), cx = cv.getContext('2d');
+let seed = 7; const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
+const dots = Array.from({ length: 70 }, () => ({ x: rnd() * 1080, y: rnd() * 1920, r: 1.5 + rnd() * 4, sp: 12 + rnd() * 30, ph: rnd() * 6.28, dr: rnd() * 40 }));
+const stars = Array.from({ length: 90 }, () => ({ x: rnd() * 1080, y: rnd() * 1100, r: 0.8 + rnd() * 1.8, ph: rnd() * 6.28 }));
+const mix = (c1, c2, k) => c1.map((v, i) => Math.round(v + (c2[i] - v) * k));
+const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+function hills(y0, amp, freq, phase, color) {
+  cx.beginPath(); cx.moveTo(0, 1920);
+  for (let x = 0; x <= 1080; x += 20) cx.lineTo(x, y0 + Math.sin(x * freq + phase) * amp + Math.sin(x * freq * 2.3 + phase * 1.7) * amp * 0.4);
+  cx.lineTo(1080, 1920); cx.closePath(); cx.fillStyle = color; cx.fill();
+}
+
+function drawSky(t) {
+  const k = clamp(t / window.DURATION); // 0 → tun, 1 → tong
+  const top = mix([8, 12, 34], [36, 44, 92], k), midc = mix([22, 26, 66], [124, 82, 120], k), low = mix([60, 40, 70], [246, 160, 92], k);
+  const g = cx.createLinearGradient(0, 0, 0, 1920);
+  g.addColorStop(0, rgb(top)); g.addColorStop(0.55, rgb(midc)); g.addColorStop(0.85, rgb(low)); g.addColorStop(1, rgb(low));
+  cx.fillStyle = g; cx.fillRect(0, 0, 1080, 1920);
+  // yulduzlar asta so'nadi
+  for (const s of stars) { cx.fillStyle = `rgba(255,255,255,${(0.25 + 0.35 * Math.sin(t * 1.6 + s.ph) ** 2) * (1 - k * 0.9)})`; cx.beginPath(); cx.arc(s.x, s.y, s.r, 0, 7); cx.fill(); }
+  // quyosh nuri ko'tariladi
+  const sy = 1900 - 330 * ease(k * 1.1), sr = 700 + 300 * k;
+  const sg = cx.createRadialGradient(540, sy, 0, 540, sy, sr);
+  sg.addColorStop(0, `rgba(255,228,170,${0.55 + 0.35 * k})`); sg.addColorStop(0.18, `rgba(255,190,110,${0.35 + 0.3 * k})`); sg.addColorStop(1, 'rgba(255,150,80,0)');
+  cx.fillStyle = sg; cx.fillRect(0, 0, 1080, 1920);
+  cx.fillStyle = `rgba(255,240,205,${0.6 + 0.4 * k})`; cx.beginPath(); cx.arc(540, sy + 40, 90, 0, 7); cx.fill();
+  // tepaliklar
+  hills(1660, 40, 0.004, 1.2, rgb(mix([18, 16, 40], [70, 46, 72], k)));
+  hills(1740, 50, 0.0055, 3.1, rgb(mix([12, 10, 28], [44, 28, 50], k)));
+  hills(1830, 35, 0.007, 5.0, rgb(mix([6, 6, 18], [24, 16, 30], k)));
+  // uchib yurgan nur zarrachalari
+  for (const d of dots) {
+    const y = ((d.y - t * d.sp) % 1920 + 1920) % 1920, x = d.x + Math.sin(t * 0.6 + d.ph) * d.dr;
+    const a = 0.25 + 0.5 * Math.sin(t * 1.2 + d.ph) ** 2;
+    const rg = cx.createRadialGradient(x, y, 0, x, y, d.r * 4);
+    rg.addColorStop(0, `rgba(255,226,170,${a})`); rg.addColorStop(1, 'rgba(255,226,170,0)');
+    cx.fillStyle = rg; cx.beginPath(); cx.arc(x, y, d.r * 4, 0, 7); cx.fill();
+  }
+  // matn o'qilishi uchun markazni biroz qoraytirish
+  const v = cx.createRadialGradient(540, 900, 200, 540, 900, 1100);
+  v.addColorStop(0, 'rgba(5,8,25,0.28)'); v.addColorStop(1, 'rgba(5,8,25,0)');
+  cx.fillStyle = v; cx.fillRect(0, 0, 1080, 1920);
+}
+
+window.render = function (t) {
+  drawSky(t);
+  for (const s of built) {
+    const lt = t - s.a, on = t >= s.a && t < s.b;
+    if (!on) { s.el.style.opacity = 0; continue; }
+    const out = clamp((s.b - t) / 0.45);
+    s.el.style.opacity = out;
+    s.el.style.transform = `translateY(${(1 - out) * -30}px) scale(${1 + lt * 0.006})`;
+    for (const it of s.items) {
+      if (it.kind === 'rule') { it.el.style.width = 160 * ease((lt - it.delay) / 0.6) + 'px'; continue; }
+      it.words.forEach((w, i) => {
+        const p = ease((lt - it.delay - i * it.step) / 0.55);
+        w.style.opacity = p; w.style.transform = `translateY(${(1 - p) * 40}px)`;
+        w.style.filter = p < 1 ? `blur(${(1 - p) * 8}px)` : 'none';
+      });
+    }
+  }
+};
+window.render(0);
+</script>
+</body>
+</html>

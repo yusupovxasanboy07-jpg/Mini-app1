@@ -13,7 +13,7 @@ const preview = outArg === '--preview';
 const slug = process.argv[5] || process.env.SLUG || '';
 const frames = path.join(dir, '.frames');
 
-const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html', '.js': 'text/javascript', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.css': 'text/css', '.woff2': 'font/woff2' };
 const server = http.createServer((q, r) => {
   const f = path.join(dir, decodeURIComponent(q.url.split('?')[0]) === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0]));
   if (!f.startsWith(dir) || !fs.existsSync(f)) { r.statusCode = 404; return r.end(); }
@@ -26,6 +26,7 @@ const server = http.createServer((q, r) => {
   const page = await b.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
   await page.goto(url); await page.waitForLoadState('networkidle');
   await page.waitForFunction(() => window.DURATION > 0);
+  await page.evaluate(() => document.fonts.ready);
   await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))));
   const dur = await page.evaluate(() => window.DURATION);
   fs.rmSync(frames, { recursive: true, force: true }); fs.mkdirSync(frames);
