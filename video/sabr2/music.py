@@ -121,6 +121,36 @@ for i, t0 in enumerate(T[1:], 1):
     a = int((t0 - .35) * SR); b = a + int(.7 * SR); x = np.linspace(0, 1, b - a)
     w = np.convolve(rng.standard_normal(b - a), np.ones(12) / 12, 'same') * np.sin(np.pi * x) ** 2 * .05
     fx[0, a:b] += w * (1 - x); fx[1, a:b] += w * x
+# ---------- opening hook: hit at 0, riser into the first word, then a pulse until the heartbeat ----------
+V0 = C[0]['segs'][0][0]                      # first word
+boom(.05, .5, 62, 1.3); bell(nt('A4'), .06, .03)
+a0, b0 = int(.25 * SR), int(V0 * SR); k = np.linspace(0, 1, b0 - a0)
+rise = np.diff(np.concatenate([[0], rng.standard_normal(b0 - a0)])) * k ** 2.5 * .05
+tone_r = np.sin(2 * np.pi * (110 * (V0 - .25) / np.log(4)) * (4 ** k - 1)) * k ** 2 * .05
+fx[0, a0:b0] += rise + tone_r; fx[1, a0:b0] += -rise + tone_r
+BPM = 80; beat = 60 / BPM; RH_END = T[2] - .15
+def kick(t0, amp):
+    a = int(t0 * SR); b = min(N, a + int(.45 * SR)); x = tt[a:b] - t0
+    s = np.sin(2 * np.pi * (45 * x + 70 * (1 - np.exp(-x * 30)) / 30)) * np.exp(-x * 9) * np.clip(x / .002, 0, 1)
+    fx[:, a:b] += amp * s
+def snap(t0, amp):
+    a = int(t0 * SR); b = min(N, a + int(.25 * SR)); x = tt[a:b] - t0
+    nz = np.diff(np.concatenate([[0], rng.standard_normal(b - a)]))
+    s = (nz * .6 + np.sin(2 * np.pi * 190 * x) * .5) * np.exp(-x * 22)
+    fx[0, a:b] += amp * s; fx[1, a:b] += amp * s * .8
+def tick(t0, amp, pan):
+    a = int(t0 * SR); b = min(N, a + int(.06 * SR)); x = tt[a:b] - t0
+    nz = np.diff(np.diff(np.concatenate([[0, 0], rng.standard_normal(b - a)]))) * np.exp(-x * 90)
+    fx[0, a:b] += amp * nz * (1 - pan); fx[1, a:b] += amp * nz * (1 + pan)
+BEATS = []
+t = V0; n = 0
+while t < RH_END:
+    k = min(1, (t - V0) / 1.5)                   # fade in over the first bars
+    kick(t, .32 * k + .1); BEATS.append(round(t, 3))
+    if n % 2 == 1: snap(t, .07 * k)
+    tick(t + beat / 2, .018 * k, .4 if n % 2 else -.4)
+    t += beat; n += 1
+json.dump(BEATS, open(f'{outdir}/beats.json', 'w'))
 fx = reverb(fx, 2.4, .25)
 
 def save(buf, name, peak=.9):
