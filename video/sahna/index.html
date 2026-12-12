@@ -25,18 +25,12 @@
 <canvas id="cv" width="1080" height="1920"></canvas>
 <div id="stage"></div>
 <script>
-// ---- Ssenariy (2026 yangi alifbo). [boşlaniş, tugaş, sahna, satrlar] ----
-const SLIDES = [
-  [0, 4.2, 'cold', [['big', 'Havo sovuq.', 0.2], ['gap'], ['mid', 'Vatandan uzoqdasiz.', 1.2]]],
-  [4.2, 8.6, 'tired', [['mid', 'Qattiq mehnatdan çarçadingizmi,', 0.1], ['gap'], ['big gold', 'döstim?', 1.5]]],
-  [8.6, 13.8, 'suit', [['mid', 'Kimlardir öz vatanida kostyum-şim kiyib,', 0.1], ['gap'], ['mid gold', 'vatandoşlarining haqqini yeyapti.', 1.9]]],
-  [13.8, 17.8, 'clean', [['small', 'Sizning esa', 0.1], ['gap'], ['big gold', 'vijdoningiz toza.', 0.7]]],
-  [17.8, 22.4, 'carry', [['mid', 'Çunki halol pul topaman deb,', 0.1], ['gap'], ['mid gold', 'şu qiyinçilikka rozi bölgansiz.', 1.6]]],
-  [22.4, 26.8, 'walk', [['mid', 'Heç kim oldida', 0.1], ['gap'], ['big gold', 'heç narsaga javobgar emassiz.', 1.0]]],
-  [26.8, 33, 'proud', [['small', 'Eng asosiysi —', 0.1], ['gap'], ['big gold', 'öz qadringiz baland.', 0.7], ['gap'], ['gap'], ['cta', 'Uzoqdagi döstingizga yuboring', 2.6]]],
-];
-window.DURATION = 33;
-window.PREVIEW = [3, 7.5, 12.6, 16.8, 21.5, 26, 31];
+// ---- Ssenariy data/<nom>.js dan olinadi (?d=nom) ----
+const slug = new URLSearchParams(location.search).get("d") || "02-ota";
+const sc = document.createElement("script"); sc.src = `data/${slug}.js`; sc.onload = start; document.head.appendChild(sc);
+function start() {
+const SLIDES = window.SCRIPT.slides;
+window.DURATION = window.SCRIPT.duration; window.PREVIEW = window.SCRIPT.preview;
 
 // ---- Matn ----
 const stage = document.getElementById('stage');
@@ -223,6 +217,51 @@ const SCENES = {
     person(c, px, 1650, 2.1, walkPose(t), '#0d0c18', { hat: true, bag: true });
     c.restore(); topShade(c);
   },
+  phone(c, t, lt) {
+    sky(c, [[0, '#04060f'], [0.7, '#0f1a33'], [1, '#1d2a48']]);
+    c.save(); cam(c, lt, 0.018);
+    c.strokeStyle = '#0c1428'; c.lineWidth = 12;
+    for (let x = 60; x < 1080; x += 190) { c.beginPath(); c.moveTo(x, 900); c.lineTo(x, 1560); c.stroke(); }
+    for (let y = 960; y < 1560; y += 200) { c.beginPath(); c.moveTo(0, y); c.lineTo(1080, y); c.stroke(); }
+    ground(c, 1620, '#b9c5de', 6);
+    c.fillStyle = '#3a2a2a'; for (let r = 0; r < 3; r++) for (let k = 0; k < 4 - r % 2; k++) c.fillRect(400 + k * 64 + (r % 2) * 32, 1560 - r * 30, 60, 26);
+    c.fillStyle = '#05070f'; c.fillRect(400, 1588, 256, 40);
+    const P = JSON.parse(JSON.stringify(POSES.sit)); P.head = [16, -116]; P.arms[1] = [[36, -86], [33, -110]];
+    person(c, 520, 1596, 2.1, P, '#05070f', { hat: true });
+    const hx = 520 + 31 * 2.1, hy = 1596 - 116 * 2.1;
+    glow(c, hx, hy, 260, '150,190,255', 0.32 + 0.04 * Math.sin(t * 3)); // telefon nuri
+    c.fillStyle = '#a9c6ff'; c.fillRect(hx + 4, hy - 14, 7, 30);
+    c.restore(); snow(c, t, 0.6, 0.7); topShade(c);
+  },
+  family(c, t, lt) {
+    sky(c, [[0, '#2b2350'], [0.5, '#b0607a'], [0.82, '#f39a6a'], [1, '#ffc68a']]);
+    c.save(); cam(c, lt, 0.01);
+    glow(c, 640, 1540, 700, '255,190,120', 0.75); c.fillStyle = '#ffe6bf'; c.beginPath(); c.arc(640, 1560, 120, 0, 7); c.fill();
+    ground(c, 1610, '#2a1a2a', 14); ground(c, 1700, '#1c1220', 8);
+    const F = JSON.parse(JSON.stringify(POSES.stand)); F.arms[1] = [[18, -112], [20, -84]]; F.head = [4, -168];
+    person(c, 470, 1652, 2.2, F, '#120a14', { hat: true });
+    const K = JSON.parse(JSON.stringify(POSES.stand)); K.arms[0] = [[-28, -150], [-46, -160]]; K.head = [-3, -170];
+    person(c, 580, 1652, 1.12, K, '#120a14');
+    c.restore(); topShade(c);
+  },
+  home(c, t, lt) {
+    sky(c, [[0, '#33508f'], [0.5, '#b98fa8'], [0.8, '#ffc08a'], [1, '#ffe0aa']]);
+    c.save(); cam(c, lt, 0.008);
+    const sy = 1530 - ease(lt / 6) * 80;
+    glow(c, 320, sy, 700, '255,222,160', 0.8); c.fillStyle = '#fff1d2'; c.beginPath(); c.arc(320, sy, 100, 0, 7); c.fill();
+    c.beginPath(); c.moveTo(0, 1920); c.lineTo(0, 1660); c.quadraticCurveTo(540, 1560, 1080, 1620); c.lineTo(1080, 1920); c.closePath(); c.fillStyle = '#21182a'; c.fill();
+    // uy
+    const hx = 760, hb = 1612; c.fillStyle = '#1a1220'; c.fillRect(hx, hb - 230, 270, 230);
+    c.beginPath(); c.moveTo(hx - 30, hb - 226); c.lineTo(hx + 135, hb - 350); c.lineTo(hx + 300, hb - 226); c.closePath(); c.fill();
+    c.fillRect(hx + 200, hb - 380, 30, 90);
+    glow(c, hx + 70, hb - 140, 200, '255,200,110', 0.7 + 0.08 * Math.sin(t * 2.2));
+    c.fillStyle = '#ffd27a'; c.fillRect(hx + 40, hb - 170, 64, 60); c.fillStyle = '#1a1220'; c.fillRect(hx + 70, hb - 170, 5, 60); c.fillRect(hx + 40, hb - 142, 64, 5);
+    c.fillStyle = 'rgba(255,214,140,0.95)'; c.fillRect(hx + 160, hb - 130, 70, 130); // ochiq eşik
+    person(c, hx + 195, hb, 1.0, POSES.stand, '#1a1220'); // eşikda kutib turgan bola
+    const P = walkPose(t), px = 140 + lt * 55;
+    person(c, px, 1652 - Math.min(px, 600) * 0.03, 2.0, P, '#140e1c', { hat: true, bag: true });
+    c.restore(); topShade(c);
+  },
   proud(c, t, lt) {
     sky(c, [[0, '#3a5aa0'], [0.5, '#c79aa8'], [0.8, '#ffc58a'], [1, '#ffe2b0']]);
     c.save(); cam(c, lt, 0.006);
@@ -260,6 +299,7 @@ window.render = function (t) {
 };
 document.body.offsetHeight;
 window.render(0);
+}
 </script>
 </body>
 </html>
