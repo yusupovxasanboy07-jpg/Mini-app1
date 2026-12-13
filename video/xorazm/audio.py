@@ -130,7 +130,34 @@ def land():
     return boom * 1.4 + .35 * lp(noise(1.2), .05) * env_ad(len(t), .002, .2)
 
 
+def chirp():
+    """Qushcha chug'urlashi (boshlanishdagi tong muhiti)."""
+    out = np.zeros(int(SR * .5))
+    for k in range(rng.integers(2, 5)):
+        d = rng.uniform(.04, .08); t = t_(d); f0 = rng.uniform(3200, 4600)
+        tone = np.sin(2 * np.pi * np.cumsum(f0 + 1600 * np.sin(np.pi * t / d) * rng.choice([-1, 1])) / SR)
+        add(out, tone * env_ad(len(t), .005, d * .6), k * rng.uniform(.07, .11), .5)
+    return out
+
+
+def cluck():
+    """Tovuq "qaq-qaq": qisqa burunli tovush + shovqin."""
+    d = .13; t = t_(d); f0 = rng.uniform(520, 640)
+    tone = np.sign(np.sin(2 * np.pi * np.cumsum(f0 * (1 + .5 * np.exp(-t * 30))) / SR)) * .4
+    return lp(tone + .3 * noise(d), .25) * env_ad(len(t), .003, .07)
+
+
+def steps(d, rate=14):
+    out = np.zeros(int(SR * d))
+    for k in range(int(d * rate)): add(out, lp(noise(.03), .2) * env_ad(int(SR * .03), .001, .012), k / rate, .5)
+    return out
+
+
 sfx = np.zeros(N)
+for k in range(6): add(sfx, chirp(), .15 + k * .28 + rng.uniform(0, .1), .18)
+add(sfx, sfx_whoosh(1.2), .3, .25)                      # kamera pastga tushadi
+add(sfx, steps(1.25), T['end'] + .05, .5)              # tovuq yugurib o'tadi
+for k in range(5): add(sfx, cluck(), T['end'] + .1 + k * .22, .55)
 add(sfx, shimmer(T['crack'] - .2), .1, .55)
 for k in range(4): add(sfx, knock(), T['wobble'] + k * .32, .5)
 add(sfx, crack(), T['crack'], 1.0)

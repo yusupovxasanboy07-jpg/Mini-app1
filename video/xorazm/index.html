@@ -10,425 +10,1018 @@ canvas { display: block; }
 <script>
 // "Baxşi ota" — Xorazm şevasi seriyasi. 1-epizod (Ö harfi), 1-sahna: "Sehrli qo'n".
 // Vertikal 1080x1920 (Reels / Shorts). Vaqtlar va og'iz harakati build/s1.json dan (audio.py yasaydi).
+// Dunyo 1080x1920 koordinatada chiziladi; kamera (x, y, zoom) uni kadrga oladi.
+// Fon qatlamlari parallaks bilan (uzoqdagisi sekinroq siljiydi) va bir marta oldindan chiziladi.
 const W = 1080, H = 1920;
 window.SIZE = [W, H];
 const cv = document.getElementById('c'); cv.width = W; cv.height = H;
-const X = cv.getContext('2d');
-let TL, T;
+const MAIN = cv.getContext('2d');
+let X = MAIN;
+let TL, T, L3, CAM = { x: 540, y: 960, z: 1, sx: 0, sy: 0 };
+const INK = '#3a2312';
 
 // ---------- yordamchilar
 const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 const eOut = (k) => 1 - Math.pow(1 - clamp(k), 3);
-const eIn = (k) => Math.pow(clamp(k), 3);
 const eInOut = (k) => { k = clamp(k); return k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
 const eBack = (k) => { k = clamp(k); const c = 1.9; return 1 + (c + 1) * Math.pow(k - 1, 3) + c * Math.pow(k - 1, 2); };
-const eElastic = (k) => { k = clamp(k); return k === 0 || k === 1 ? k : Math.pow(2, -10 * k) * Math.sin((k * 10 - .75) * (2 * Math.PI / 3)) + 1; };
-const hash = (n) => { const s = Math.sin(n * 127.1) * 43758.5453; return s - Math.floor(s); };
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
 const win = (t, a, b, f = .25) => clamp(Math.min((t - a) / f, (b - t) / f));   // a..b oralig'ida 1, chetlari yumshoq
 function rr(x, y, w, h, r) { X.beginPath(); X.roundRect(x, y, w, h, r); }
 function circle(x, y, r) { X.beginPath(); X.arc(x, y, r, 0, Math.PI * 2); }
-function ell(x, y, rx, ry, rot = 0) { X.beginPath(); X.ellipse(x, y, rx, ry, rot, 0, Math.PI * 2); }
-function mouthOf(who, t) { const m = TL.mouth[who]; return m[Math.floor(t * 30)] || 0; }
+function ell(x, y, rx, ry, rot = 0) { X.beginPath(); X.ellipse(x, y, Math.max(.1, rx), Math.max(.1, ry), rot, 0, Math.PI * 2); }
+function ink(fill, lw = 5, col = INK) { if (fill) { X.fillStyle = fill; X.fill(); } if (lw) { X.lineWidth = lw; X.strokeStyle = col; X.lineJoin = 'round'; X.lineCap = 'round'; X.stroke(); } }
+function lg(x0, y0, x1, y1, stops) { const g = X.createLinearGradient(x0, y0, x1, y1); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; }
+function rg(x, y, r0, r1, stops, x1 = x, y1 = y) { const g = X.createRadialGradient(x, y, r0, x1, y1, r1); stops.forEach(([o, c]) => g.addColorStop(o, c)); return g; }
+function mouthOf(who, t) { const m = TL.mouth[who]; const f = t * 30, i = Math.floor(f); return lerp(m[i] || 0, m[i + 1] || 0, f - i); }
 function line(id) { return TL.lines.find((l) => l.id === id); }
-function speaking(id, t) { const l = line(id); return t >= l.t0 && t <= l.t1; }
-function blink(t, seed) { const p = (t + hash(seed) * 4) % 3.7; return p < .12 ? 1 - Math.abs(p - .06) / .06 : 0; }
+function blink(t, seed) { const p = (t + hash(seed) * 4) % 3.7; return p < .14 ? 1 - Math.abs(p - .07) / .07 : 0; }
+function star(x, y, r, inner = .45) { X.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * inner : r; X.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } X.closePath(); }
+function sparkle(x, y, r, a = 1) {   // to'rt qirrali yaltiroq
+  if (r <= .5 || a <= 0) return;
+  X.save(); X.globalAlpha *= a; X.translate(x, y);
+  X.fillStyle = rg(0, 0, 0, r * 1.6, [[0, 'rgba(255,250,210,.9)'], [1, 'rgba(255,230,120,0)']]); circle(0, 0, r * 1.6); X.fill();
+  X.fillStyle = '#fffbe6'; X.beginPath();
+  for (let i = 0; i < 8; i++) { const ang = i * Math.PI / 4, q = i % 2 ? r * .22 : r; X.lineTo(Math.cos(ang) * q, Math.sin(ang) * q); }
+  X.closePath(); X.fill(); X.restore();
+}
+// oldindan chizilgan qatlam (offscreen), s marta aniqroq — yaqin kadrlarda ham tiniq turadi
+function bake(x0, y0, w, h, s, fn) {
+  const c = document.createElement('canvas'); c.width = Math.round(w * s); c.height = Math.round(h * s);
+  const g = c.getContext('2d'); const old = X; X = g; g.scale(s, s); g.translate(-x0, -y0); fn(); X = old;
+  return { c, x0, y0, w, h };
+}
+function put(Lr, blur = 0) {
+  if (blur > .3) X.filter = `blur(${blur.toFixed(1)}px)`;
+  X.drawImage(Lr.c, Lr.x0, Lr.y0, Lr.w, Lr.h);
+  X.filter = 'none';
+}
 
-// ---------- osmon va Xiva
-function sky(t) {
-  const g = X.createLinearGradient(0, 0, 0, 1250);
-  g.addColorStop(0, '#2f8fe8'); g.addColorStop(.55, '#8fd0ff'); g.addColorStop(1, '#ffe2a8');
-  X.fillStyle = g; X.fillRect(0, 0, W, H);
-  // quyosh
-  const sx = 180, sy = 300;
-  const halo = X.createRadialGradient(sx, sy, 20, sx, sy, 300);
-  halo.addColorStop(0, 'rgba(255,240,170,.95)'); halo.addColorStop(1, 'rgba(255,240,170,0)');
-  X.fillStyle = halo; circle(sx, sy, 300); X.fill();
-  X.fillStyle = '#ffe066'; circle(sx, sy, 95); X.fill();
-  // bulutlar
-  [[620, 240, 1.1, .006], [930, 400, .8, .01], [340, 520, .7, .008]].forEach(([x, y, s, v], i) => {
-    const xx = ((x + t * v * 1000) % (W + 400)) - 200;
-    X.fillStyle = 'rgba(255,255,255,.92)';
-    [[0, 0, 70], [60, -25, 60], [120, 0, 65], [55, 20, 70]].forEach(([dx, dy, r]) => { circle(xx + dx * s, y + dy * s, r * s); X.fill(); });
+// ---------- kamera
+// Har kalit: [vaqt, x, y, zoom]. Oraliqlar silliq o'tadi.
+let KEYS;
+function camKeys() {
+  const l1 = line('l1'), l2 = line('l2'), l4 = line('l4');
+  return [
+    [0, 540, 300, 1.0],                       // osmon va Xiva minoralari
+    [.35, 540, 330, 1.0],
+    [1.75, 470, 1170, 1.32],                  // pastga tushib, ota va qo'n
+    [l1.t1, 500, 1200, 1.45],
+    [T.wobble, 520, 1215, 1.5],
+    [T.crack, 590, 1240, 1.95],               // qo'nga juda yaqin
+    [T.crack + .12, 590, 1240, 1.95],
+    [T.land, 540, 900, 1.0],                  // Ö bilan tepaga
+    [l2.t0 + .1, 530, 960, 1.04],
+    [l2.t1, 420, 1110, 1.28],                 // ota quvonadi
+    [L3.p1a + .4, 330, 1160, 1.55],           // ota tushuntiradi
+    [L3.p1b, 360, 1150, 1.48],
+    [L3.p2a + .2, 300, 1120, 1.85],           // "Baxşi otadan!" — yaqin
+    [L3.p2b, 300, 1110, 1.85],
+    [L3.p3a + .5, 420, 1090, 1.3],            // "bera gal!" — chaqiradi
+    [L3.p3b - .2, 520, 1010, 1.1],
+    [T.lamb + .1, 540, 960, 1.0],             // qo'zichoq keladi — keng kadr
+    [l4.t0 - .1, 545, 1110, 1.18],
+    [l4.t1, 560, 1170, 1.3],                  // ikkisi
+    [T.end + .05, 540, 960, 1.0],             // oxiri
+    [99, 540, 960, 1.0],
+  ];
+}
+function camera(t) {
+  let i = 0; while (i < KEYS.length - 2 && t > KEYS[i + 1][0]) i++;
+  const [t0, x0, y0, z0] = KEYS[i], [t1, x1, y1, z1] = KEYS[i + 1];
+  const k = eInOut((t - t0) / Math.max(.001, t1 - t0));
+  let z = lerp(z0, z1, k), x = lerp(x0, x1, k), y = lerp(y0, y1, k);
+  // qo'lda ushlangan kamera hissi (juda yengil)
+  x += Math.sin(t * .7) * 4 + Math.sin(t * 1.9) * 2; y += Math.cos(t * .9) * 3;
+  y = Math.min(y, H - H / 2 / z); x = clamp(x, W / 2 / z - 60, W - W / 2 / z + 60);
+  const sh = (t > T.crack && t < T.crack + .5 ? (1 - (t - T.crack) / .5) * 16 : 0) + (t > T.land && t < T.land + .45 ? (1 - (t - T.land) / .45) * 22 : 0);
+  CAM = { x, y, z, sx: Math.sin(t * 90) * sh, sy: Math.cos(t * 77) * sh };
+}
+function view(p) {   // p = 1: dunyo bilan birga; p < 1: uzoqda (sekin siljiydi)
+  const z = 1 + (CAM.z - 1) * p, cx = W / 2 + (CAM.x - W / 2) * p, cy = H / 2 + (CAM.y - H / 2) * p;
+  X.setTransform(z, 0, 0, z, W / 2 - cx * z + CAM.sx * p, H / 2 - cy * z + CAM.sy * p);
+}
+const dof = (p) => Math.max(0, (CAM.z - 1.12) * (1 - p) * 9);   // yaqin kadrda fon xiralashadi
+
+// ================= OSMON (jonli)
+let CLOUDS;
+function makeCloud(seed, w) {
+  const h = w * .5;
+  return bake(-w * .6, -h, w * 1.2, h * 1.4, 1, () => {
+    const puffs = [];
+    const n = 6 + Math.floor(hash(seed) * 3);
+    for (let i = 0; i < n; i++) { const u = i / (n - 1); puffs.push([lerp(-w * .42, w * .42, u), -Math.sin(u * Math.PI) * h * (.35 + .25 * hash(seed + i)) + h * .05, w * (.13 + .08 * hash(seed + i * 3)) * (1 + Math.sin(u * Math.PI) * .7)]); }
+    const path = () => { X.beginPath(); puffs.forEach(([x, y, r]) => { X.moveTo(x + r, y); X.arc(x, y, r, 0, Math.PI * 2); }); X.rect(-w * .42, 0, w * .84, h * .2); };
+    path(); X.fillStyle = lg(0, -h * .7, 0, h * .3, [[0, '#ffffff'], [.6, '#f4f7ff'], [1, '#d9e2f3']]); X.fill();
+    X.save(); path(); X.clip();
+    X.fillStyle = 'rgba(255,214,160,.35)'; puffs.forEach(([x, y, r]) => { ell(x - r * .25, y - r * .3, r * .6, r * .45); X.fill(); });
+    X.restore();
   });
 }
-function tilesBand(x0, y, w, h, c1, c2, n) {
-  for (let i = 0; i < n; i++) { X.fillStyle = i % 2 ? c1 : c2; X.fillRect(x0 + (w / n) * i, y, w / n + 1, h); }
-}
-function khiva(t) {
-  // uzoqdagi gumbaz
-  X.save(); X.translate(820, 0);
-  X.fillStyle = '#d9a86c'; X.fillRect(120, 820, 260, 260);
-  const dg = X.createLinearGradient(150, 650, 350, 820); dg.addColorStop(0, '#5fe0e0'); dg.addColorStop(1, '#138a9c');
-  X.fillStyle = dg; X.beginPath(); X.moveTo(140, 830); X.bezierCurveTo(140, 690, 250, 640, 250, 640); X.bezierCurveTo(250, 640, 360, 690, 360, 830); X.fill();
-  X.fillStyle = '#0f6f80'; X.fillRect(140, 822, 220, 16);
-  X.strokeStyle = 'rgba(255,255,255,.35)'; X.lineWidth = 4;
-  for (let k = -2; k <= 2; k++) { X.beginPath(); X.moveTo(250 + k * 22, 646); X.quadraticCurveTo(250 + k * 48, 720, 250 + k * 50, 826); X.stroke(); }
+function skyLayer(t) {
+  view(.25);
+  X.fillStyle = lg(0, -1500, 0, 1250, [[0, '#1d56b4'], [.42, '#4f9de6'], [.7, '#9fd6f6'], [.88, '#ffe4b5'], [1, '#ffc98c']]);
+  X.fillRect(-900, -1600, 2900, 3800);
+  // quyosh
+  const sx = 205, sy = 170;
+  X.save(); X.globalCompositeOperation = 'lighter';
+  X.fillStyle = rg(sx, sy, 30, 520, [[0, 'rgba(255,236,170,.75)'], [.35, 'rgba(255,214,140,.28)'], [1, 'rgba(255,200,120,0)']]); circle(sx, sy, 520); X.fill();
+  X.translate(sx, sy); X.rotate(t * .04);
+  for (let i = 0; i < 14; i++) { X.rotate(Math.PI * 2 / 14); X.fillStyle = `rgba(255,236,180,${.045 + .03 * Math.sin(t * 1.3 + i)})`; X.beginPath(); X.moveTo(0, 0); X.lineTo(-60, -1500); X.lineTo(60, -1500); X.fill(); }
   X.restore();
-  // Kalta minor: yo'g'on, kalta, firuza koshinli minora
-  const cx = 700, top = 470, bot = 1080, rt = 120, rb = 175;
-  X.save(); X.beginPath(); X.moveTo(cx - rt, top); X.lineTo(cx + rt, top); X.lineTo(cx + rb, bot); X.lineTo(cx - rb, bot); X.closePath(); X.clip();
-  const bands = [['#1aa3b8', '#57d6d6'], ['#f3e3c0', '#2f6fb7'], ['#1aa3b8', '#0d6e86'], ['#f3e3c0', '#ffffff'], ['#2f6fb7', '#57d6d6'], ['#1aa3b8', '#f3e3c0']];
-  for (let i = 0; i < 12; i++) {
-    const y = top + (bot - top) * i / 12, h = (bot - top) / 12;
-    const [a, b] = bands[i % bands.length]; tilesBand(cx - rb, y, rb * 2, h, a, b, 18);
-    X.fillStyle = 'rgba(0,0,0,.12)'; X.fillRect(cx - rb, y + h - 5, rb * 2, 5);
+  X.fillStyle = rg(sx - 25, sy - 25, 5, 100, [[0, '#fffdf0'], [.6, '#fff0a8'], [1, '#ffd45e']]); circle(sx, sy, 92); X.fill();
+  // bulutlar
+  view(.32);
+  [[0, 640, 120, 1.1, 9], [1, 980, 380, .75, 14], [2, 300, 520, .6, 11], [0, 120, -260, .9, 7], [1, 760, -520, 1.2, 6]].forEach(([c, x, y, s, v]) => {
+    const xx = ((x + t * v + 600) % 2200) - 600;
+    const Lr = CLOUDS[c]; X.drawImage(Lr.c, xx + Lr.x0 * s, y + Lr.y0 * s, Lr.w * s, Lr.h * s);
+  });
+  // qushlar
+  view(.4);
+  for (let i = 0; i < 5; i++) {
+    const sp = 70 + hash(i) * 40, x = ((hash(i + 3) * 1400 + t * sp) % 1700) - 300, y = 180 + hash(i + 7) * 420 + Math.sin(t * 1.3 + i) * 14;
+    const f = Math.sin(t * 9 + i * 2), s = 11 + hash(i + 1) * 6;
+    X.strokeStyle = 'rgba(40,50,70,.75)'; X.lineWidth = 3.2; X.lineCap = 'round';
+    X.beginPath(); X.moveTo(x - s, y - f * s * .6); X.quadraticCurveTo(x - s * .45, y - s * .5, x, y); X.quadraticCurveTo(x + s * .45, y - s * .5, x + s, y - f * s * .6); X.stroke();
   }
-  const sh = X.createLinearGradient(cx - rb, 0, cx + rb, 0);
-  sh.addColorStop(0, 'rgba(0,0,0,.28)'); sh.addColorStop(.35, 'rgba(255,255,255,.12)'); sh.addColorStop(1, 'rgba(0,0,0,.35)');
-  X.fillStyle = sh; X.fillRect(cx - rb, top, rb * 2, bot - top); X.restore();
-  X.fillStyle = '#e8c89a'; rr(cx - rt - 10, top - 18, (rt + 10) * 2, 26, 6); X.fill();
-  // Ichan qal'a devori
-  const wy = 1010;
-  X.fillStyle = '#d6a167'; X.fillRect(0, wy, W, 260);
-  X.fillStyle = '#c38c52';
-  for (let x = -20; x < W; x += 90) { rr(x, wy - 50, 60, 60, [30, 30, 0, 0]); X.fill(); }
-  X.fillStyle = 'rgba(120,70,30,.18)';
-  for (let r = 0; r < 6; r++) for (let x = (r % 2) * 45; x < W; x += 90) X.fillRect(x, wy + 20 + r * 40, 70, 4);
-  // minora asosida darvoza
-  X.fillStyle = '#8a5a2e'; rr(655, 1110, 90, 160, [45, 45, 0, 0]); X.fill();
-}
-function courtyard() {
-  const g = X.createLinearGradient(0, 1240, 0, H); g.addColorStop(0, '#efc98e'); g.addColorStop(1, '#d9a76a');
-  X.fillStyle = g; X.fillRect(0, 1240, W, H - 1240);
-  X.strokeStyle = 'rgba(140,90,40,.18)'; X.lineWidth = 3;
-  for (let y = 1290; y < H; y += 70) { X.beginPath(); X.moveTo(0, y); X.lineTo(W, y); X.stroke(); }
-}
-// so'ri (yog'och supa) va gilam
-function sori() {
-  const x = 330, y = 1330, w = 520, h = 70;
-  X.fillStyle = '#7a4a22'; X.fillRect(x + 20, y + h, 26, 120); X.fillRect(x + w - 46, y + h, 26, 120);
-  X.fillStyle = '#9a5e2c'; rr(x, y, w, h, 12); X.fill();
-  X.fillStyle = '#b8302a'; rr(x + 30, y - 14, w - 60, 30, 10); X.fill();          // gilam
-  X.fillStyle = '#f2c14e';
-  for (let i = 0; i < 9; i++) { const xx = x + 60 + i * 50; X.beginPath(); X.moveTo(xx, y - 10); X.lineTo(xx + 12, y + 1); X.lineTo(xx, y + 12); X.lineTo(xx - 12, y + 1); X.fill(); }
 }
 
-// ---------- sehrli qo'n (Xorazm qovuni)
-function melon(t) {
-  const cx = 590, cy = 1245, rx = 175, ry = 112;
-  const glow = .55 + .25 * Math.sin(t * 4);
-  const cr = T.crack;
-  // nur
-  if (t < cr + 3) {
-    const k = t < cr ? glow : glow * (1 - clamp((t - cr) / 3)) + 1.2 * Math.max(0, 1 - (t - cr) / .8);
-    const g = X.createRadialGradient(cx, cy, 40, cx, cy, 380);
-    g.addColorStop(0, `rgba(255,245,170,${.75 * k})`); g.addColorStop(1, 'rgba(255,245,170,0)');
-    X.fillStyle = g; circle(cx, cy, 380); X.fill();
+// ================= UZOQ XIVA (oldindan chiziladi)
+function poplar(x, base, h, w, c) {
+  X.fillStyle = c; X.beginPath(); X.moveTo(x, base - h);
+  X.bezierCurveTo(x + w, base - h * .7, x + w * .8, base - h * .1, x, base); X.bezierCurveTo(x - w * .8, base - h * .1, x - w, base - h * .7, x, base - h); X.fill();
+  X.strokeStyle = 'rgba(0,0,0,.12)'; X.lineWidth = 2; for (let k = 1; k < 6; k++) { X.beginPath(); X.moveTo(x - w * .5, base - h * k / 6); X.quadraticCurveTo(x, base - h * k / 6 - 10, x + w * .5, base - h * k / 6); X.stroke(); }
+}
+function portal(x, base, w, h, tile) {   // peshtoq: baland darvozali bino
+  X.fillStyle = '#d9a774'; X.fillRect(x - w / 2, base - h, w, h);
+  X.fillStyle = tile; X.fillRect(x - w / 2 + 8, base - h + 8, w - 16, h - 8);
+  X.fillStyle = '#e9c08e'; X.fillRect(x - w / 2 + 18, base - h + 18, w - 36, h - 18);
+  X.fillStyle = '#7a5a40'; X.beginPath(); X.moveTo(x - w * .28, base); X.lineTo(x - w * .28, base - h * .55); X.quadraticCurveTo(x - w * .28, base - h * .78, x, base - h * .84); X.quadraticCurveTo(x + w * .28, base - h * .78, x + w * .28, base - h * .55); X.lineTo(x + w * .28, base); X.fill();
+  X.fillStyle = '#4a7fa0'; X.fillRect(x - w / 2 + 8, base - h + 8, w - 16, 10);
+}
+function dome(x, y, r, c1, c2, finial = true) {
+  X.fillStyle = lg(x - r, y - r, x + r, y, [[0, c1], [1, c2]]);
+  X.beginPath(); X.moveTo(x - r, y); X.bezierCurveTo(x - r, y - r * 1.15, x - r * .2, y - r * 1.25, x, y - r * 1.45); X.bezierCurveTo(x + r * .2, y - r * 1.25, x + r, y - r * 1.15, x + r, y); X.fill();
+  X.strokeStyle = 'rgba(255,255,255,.28)'; X.lineWidth = 3;
+  for (let k = -3; k <= 3; k++) { X.beginPath(); X.moveTo(x + k * r * .27, y); X.quadraticCurveTo(x + k * r * .22, y - r * .9, x, y - r * 1.42); X.stroke(); }
+  if (finial) { X.fillStyle = '#e8b84a'; X.fillRect(x - 2.5, y - r * 1.45 - 34, 5, 34); circle(x, y - r * 1.45 - 20, 7); X.fill(); }
+}
+function islamXoja(x, base, top) {   // baland, ingichka minora
+  const wb = 46, wt = 28;
+  X.save(); X.beginPath(); X.moveTo(x - wt, top); X.lineTo(x + wt, top); X.lineTo(x + wb, base); X.lineTo(x - wb, base); X.closePath(); X.clip();
+  const n = 22;
+  for (let i = 0; i < n; i++) {
+    const y = top + (base - top) * i / n, h = (base - top) / n;
+    X.fillStyle = ['#d8a56c', '#3aa6b9', '#d8a56c', '#f0e3c4', '#d8a56c', '#2f6fb0'][i % 6]; X.fillRect(x - wb, y, wb * 2, h + 1);
   }
-  // chayqalish
+  X.fillStyle = lg(x - wb, 0, x + wb, 0, [[0, 'rgba(0,0,0,.25)'], [.35, 'rgba(255,255,255,.15)'], [1, 'rgba(0,0,0,.3)']]); X.fillRect(x - wb, top, wb * 2, base - top);
+  X.restore();
+  // fonus va gumbazcha
+  X.fillStyle = '#d8a56c'; rr(x - 36, top - 16, 72, 18, 4); X.fill();
+  X.fillStyle = '#c9925a'; X.fillRect(x - 27, top - 66, 54, 52);
+  X.fillStyle = '#6a4a35'; for (let k = -1; k <= 1; k++) { X.beginPath(); X.moveTo(x + k * 16 - 6, top - 20); X.lineTo(x + k * 16 - 6, top - 50); X.quadraticCurveTo(x + k * 16, top - 60, x + k * 16 + 6, top - 50); X.lineTo(x + k * 16 + 6, top - 20); X.fill(); }
+  X.fillStyle = '#d8a56c'; rr(x - 32, top - 72, 64, 10, 3); X.fill();
+  dome(x, top - 72, 27, '#6fe0d8', '#168a9a');
+}
+let FAR;
+function bakeFar() {
+  FAR = bake(-320, 150, 1720, 1060, 2, () => {
+    const base = 1150;
+    poplar(-120, base, 330, 34, '#3f7a4a'); poplar(-60, base, 260, 30, '#4a8752');
+    // Pahlavon Mahmud maqbarasi
+    X.fillStyle = '#d6a473'; X.fillRect(40, 880, 260, base - 880);
+    X.fillStyle = '#c99764'; X.fillRect(95, 820, 150, 64);
+    dome(170, 822, 82, '#7ff0e6', '#0f8597');
+    portal(170, base, 150, 250, '#3f8fb4');
+    // kichik gumbazlar va uylar
+    X.fillStyle = '#dcae7c'; X.fillRect(300, 960, 250, base - 960);
+    dome(370, 962, 48, '#e0b384', '#b8824e', false); dome(480, 962, 40, '#e0b384', '#b8824e', false);
+    poplar(590, base, 300, 30, '#3c7448'); poplar(630, base, 240, 26, '#4a8752');
+    // Juma masjidi minorasi
+    X.fillStyle = '#d4a06a'; X.beginPath(); X.moveTo(385, 720); X.lineTo(415, 720); X.lineTo(428, 965); X.lineTo(372, 965); X.fill();
+    X.fillStyle = '#c38f59'; X.fillRect(380, 690, 40, 32); dome(400, 690, 22, '#d8a56c', '#b07c49', false);
+    portal(880, base, 190, 270, '#2f73a8');
+    X.fillStyle = '#dcae7c'; X.fillRect(1000, 940, 330, base - 940);
+    dome(1100, 942, 58, '#6fe0d8', '#168a9a'); dome(1240, 942, 44, '#e0b384', '#b8824e', false);
+    islamXoja(985, base, 330);
+    poplar(1330, base, 320, 32, '#3c7448');
+    // havo pardasi (uzoqlik hissi)
+    X.globalCompositeOperation = 'source-atop';
+    X.fillStyle = lg(0, 300, 0, base, [[0, 'rgba(255,226,190,.5)'], [1, 'rgba(255,214,170,.62)']]); X.fillRect(-320, 150, 1720, 1060);
+    X.globalCompositeOperation = 'source-over';
+  });
+}
+
+// ================= KALTA MINOR VA ICHAN QAL'A DEVORI (oldindan chiziladi)
+function tileBand(cx, y, w, h, kind) {
+  const x0 = cx - w;
+  if (kind === 0) {   // firuza-ko'k shaxmat
+    for (let i = 0; i < 26; i++) for (let j = 0; j < 2; j++) { X.fillStyle = (i + j) % 2 ? '#1fa3b6' : '#2b6db3'; X.fillRect(x0 + i * w / 13, y + j * h / 2, w / 13 + 1, h / 2 + 1); }
+  } else if (kind === 1) {   // oq fonda ko'k yulduzlar
+    X.fillStyle = '#f4ead2'; X.fillRect(x0, y, w * 2, h);
+    X.fillStyle = '#2b6db3'; for (let i = 0; i < 14; i++) { star(x0 + 14 + i * w / 7, y + h / 2, h * .34, .55); X.fill(); }
+    X.fillStyle = '#1fa3b6'; for (let i = 0; i < 14; i++) { circle(x0 + 14 + w / 14 + i * w / 7, y + h / 2, h * .12); X.fill(); }
+  } else if (kind === 2) {   // to'q ko'k fonda oq bitik
+    X.fillStyle = '#1b4f8f'; X.fillRect(x0, y, w * 2, h);
+    X.strokeStyle = '#f4ead2'; X.lineWidth = 4;
+    for (let i = 0; i < 30; i++) { const xx = x0 + i * w / 15; X.beginPath(); X.moveTo(xx, y + h * .75); X.lineTo(xx, y + h * .25); X.lineTo(xx + w / 30, y + h * .25); X.moveTo(xx + w / 30, y + h * .75); X.lineTo(xx + w / 15 - 4, y + h * .75); X.stroke(); }
+  } else if (kind === 3) {   // zigzag
+    X.fillStyle = '#ffffff'; X.fillRect(x0, y, w * 2, h);
+    X.fillStyle = '#1fa3b6'; X.beginPath(); X.moveTo(x0, y + h);
+    for (let i = 0; i <= 28; i++) X.lineTo(x0 + i * w / 14, i % 2 ? y + h * .15 : y + h * .85);
+    X.lineTo(x0 + w * 2, y + h); X.fill();
+  } else {   // g'isht
+    X.fillStyle = '#c99260'; X.fillRect(x0, y, w * 2, h);
+    X.strokeStyle = 'rgba(110,60,25,.35)'; X.lineWidth = 2; X.beginPath(); X.moveTo(x0, y + h / 2); X.lineTo(x0 + w * 2, y + h / 2); X.stroke();
+  }
+}
+function kaltaMinor() {
+  const cx = 700, top = 430, bot = 1085, rt = 118, rb = 172;
+  const wAt = (y) => lerp(rt, rb, (y - top) / (bot - top));
+  X.save(); X.beginPath(); X.moveTo(cx - rt, top); X.lineTo(cx + rt, top); X.lineTo(cx + rb, bot); X.lineTo(cx - rb, bot); X.closePath(); X.clip();
+  const seq = [4, 0, 4, 1, 4, 2, 4, 3, 4, 0, 4, 1, 4, 2, 4, 3, 4, 0];
+  const hs = { 0: 52, 1: 46, 2: 50, 3: 40, 4: 14 };
+  let y = top;
+  while (y < bot) for (const k of seq) { if (y >= bot) break; tileBand(cx, y, wAt(y + hs[k] / 2) + 2, hs[k], k); y += hs[k]; }
+  X.fillStyle = lg(cx - rb, 0, cx + rb, 0, [[0, 'rgba(40,20,0,.42)'], [.28, 'rgba(255,255,255,.18)'], [.45, 'rgba(255,255,255,0)'], [1, 'rgba(30,15,0,.5)']]);
+  X.fillRect(cx - rb, top, rb * 2, bot - top);
+  X.restore();
+  // tugallanmagan tepasi (notekis)
+  X.fillStyle = '#d4a06a'; X.beginPath(); X.moveTo(cx - rt - 6, top + 4);
+  for (let i = 0; i <= 12; i++) X.lineTo(cx - rt - 6 + i * (rt * 2 + 12) / 12, top - 10 - hash(i + 40) * 16);
+  X.lineTo(cx + rt + 6, top + 4); X.closePath(); X.fill();
+  X.strokeStyle = 'rgba(60,30,10,.5)'; X.lineWidth = 3; X.stroke();
+}
+function wall() {
+  const wy = 1000;
+  // minoraga asos darvoza (peshtoq)
+  X.fillStyle = '#d29a60'; X.fillRect(575, 1020, 250, 280);
+  X.fillStyle = '#2b6db3'; X.fillRect(590, 1035, 220, 265); X.fillStyle = '#1fa3b6'; X.fillRect(602, 1047, 196, 253);
+  // devor
+  X.fillStyle = lg(0, wy - 60, 0, 1320, [[0, '#e0aa6e'], [.5, '#cf975c'], [1, '#b47c45']]);
+  X.beginPath(); X.moveTo(-320, 1320); X.lineTo(-320, wy);
+  for (let x = -320; x < 575; x += 92) { X.lineTo(x + 14, wy); X.lineTo(x + 14, wy - 40); X.arc(x + 46, wy - 40, 32, Math.PI, 0); X.lineTo(x + 78, wy); }
+  X.lineTo(575, wy); X.lineTo(575, 1320); X.closePath(); X.fill();
+  X.beginPath(); X.moveTo(825, 1320); X.lineTo(825, wy);
+  for (let x = 825; x < 1400; x += 92) { X.lineTo(x + 14, wy); X.lineTo(x + 14, wy - 40); X.arc(x + 46, wy - 40, 32, Math.PI, 0); X.lineTo(x + 78, wy); }
+  X.lineTo(1400, wy); X.lineTo(1400, 1320); X.closePath(); X.fill();
+  // loy qatlamlari, dog'lar, to'sin teshiklari
+  X.strokeStyle = 'rgba(120,70,30,.22)'; X.lineWidth = 3;
+  for (let r = 0; r < 7; r++) { const y = wy + 30 + r * 42; [[-320, 575], [825, 1400]].forEach(([a, b]) => { X.beginPath(); X.moveTo(a, y); for (let x = a; x <= b; x += 40) X.lineTo(x, y + Math.sin(x * .05 + r) * 3); X.stroke(); }); }
+  for (let i = 0; i < 160; i++) { const x = -320 + hash(i) * 1720; if (x > 560 && x < 840) continue; const y = wy + hash(i + 99) * 300; X.fillStyle = hash(i + 5) > .5 ? 'rgba(255,230,190,.25)' : 'rgba(110,60,25,.18)'; ell(x, y, 4 + hash(i + 2) * 10, 2 + hash(i + 3) * 4); X.fill(); }
+  X.fillStyle = '#6b4126'; for (let x = -280; x < 1400; x += 150) { if (x > 540 && x < 860) continue; ell(x, wy + 70, 9, 7); X.fill(); }
+  // burj (yumaloq qal'a minorasi)
+  [[-40, 150], [1120, 150]].forEach(([bx, bw]) => {
+    X.fillStyle = lg(bx - bw / 2, 0, bx + bw / 2, 0, [[0, '#e3ae72'], [.6, '#cf975c'], [1, '#a8723f']]);
+    X.beginPath(); X.moveTo(bx - bw / 2, 1320); X.lineTo(bx - bw / 2 + 12, wy - 90); X.lineTo(bx + bw / 2 - 12, wy - 90); X.lineTo(bx + bw / 2, 1320); X.fill();
+    X.fillStyle = '#d9a468'; for (let k = 0; k < 3; k++) { const mx = bx - bw / 2 + 22 + k * 46; X.beginPath(); X.moveTo(mx - 18, wy - 88); X.lineTo(mx - 18, wy - 120); X.arc(mx, wy - 120, 18, Math.PI, 0); X.lineTo(mx + 18, wy - 88); X.fill(); }
+    X.fillStyle = '#3d2414'; rr(bx - 5, wy - 30, 10, 36, 5); X.fill();
+  });
+  // devor ostidagi soya va yer
+  X.fillStyle = '#e6bd85'; X.fillRect(-320, 1300, 1720, 450);
+  X.fillStyle = lg(0, 1260, 0, 1330, [[0, 'rgba(90,50,20,.35)'], [1, 'rgba(90,50,20,0)']]); X.fillRect(-320, 1260, 1720, 70);
+}
+let MID;
+function bakeMid() { MID = bake(-320, 380, 1720, 1370, 2, () => { kaltaMinor(); wall(); }); }
+
+// ================= HOVLI (oldindan chiziladi)
+function floor() {
+  X.fillStyle = lg(0, 1240, 0, 2000, [[0, '#ecc78e'], [.5, '#e3b679'], [1, '#cf9c62']]); X.fillRect(-260, 1240, 1600, 760);
+  // istiqbolli g'isht yo'lak
+  const vx = 540, vy = 860, y0 = 1240;
+  const rowY = (k) => y0 + 760 * Math.pow(k / 14, 1.45);
+  for (let k = 0; k < 14; k++) {
+    const ya = rowY(k), yb = rowY(k + 1), sa = (ya - vy) / (y0 - vy), sb = (yb - vy) / (y0 - vy);
+    for (let u = -900 + (k % 2) * 40; u < 2000; u += 80) {
+      const xa1 = vx + (u - vx) * sa, xa2 = vx + (u + 80 - vx) * sa, xb1 = vx + (u - vx) * sb, xb2 = vx + (u + 80 - vx) * sb;
+      const tone = hash(k * 97 + u);
+      X.fillStyle = `rgba(${tone > .5 ? '255,236,200' : '150,90,40'},${.06 + tone * .08})`;
+      X.beginPath(); X.moveTo(xa1, ya); X.lineTo(xa2, ya); X.lineTo(xb2, yb); X.lineTo(xb1, yb); X.closePath(); X.fill();
+      X.strokeStyle = 'rgba(130,80,35,.22)'; X.lineWidth = 2 + k * .15; X.stroke();
+    }
+  }
+  // yorug' dog'lar (barg orasidan tushgan quyosh)
+  for (let i = 0; i < 26; i++) { const x = -150 + hash(i + 300) * 1400, y = 1300 + hash(i + 400) * 640; X.fillStyle = 'rgba(255,245,210,.16)'; ell(x, y, 30 + hash(i) * 50, 10 + hash(i + 1) * 14); X.fill(); }
+  X.fillStyle = lg(0, 1240, 0, 1290, [[0, 'rgba(90,50,20,.28)'], [1, 'rgba(90,50,20,0)']]); X.fillRect(-260, 1240, 1600, 50);
+}
+function pomegranateTree() {
+  X.fillStyle = 'rgba(70,40,15,.25)'; ell(60, 1335, 170, 26); X.fill();
+  // tana
+  X.beginPath(); X.moveTo(20, 1335); X.bezierCurveTo(40, 1200, -10, 1100, 50, 960); X.lineTo(90, 960); X.bezierCurveTo(50, 1100, 110, 1210, 100, 1335); X.closePath();
+  ink(lg(20, 0, 100, 0, [[0, '#6a4428'], [1, '#3e2615']]), 4);
+  X.lineWidth = 16; X.strokeStyle = '#563620'; X.lineCap = 'round';
+  X.beginPath(); X.moveTo(65, 1000); X.quadraticCurveTo(160, 930, 230, 860); X.moveTo(60, 1010); X.quadraticCurveTo(-40, 950, -90, 880); X.stroke();
+  // shox-barg bulutlari
+  const clumps = [[-150, 860, 120], [-40, 760, 140], [100, 720, 130], [220, 800, 110], [40, 880, 130], [-110, 980, 90], [270, 900, 80], [160, 940, 90]];
+  X.beginPath(); clumps.forEach(([x, y, r]) => { X.moveTo(x + r, y); X.arc(x, y, r, 0, Math.PI * 2); });
+  X.lineWidth = 10; X.strokeStyle = INK; X.stroke();
+  X.fillStyle = '#2f6b33'; X.fill();
+  X.save(); X.clip();
+  clumps.forEach(([x, y, r]) => { X.fillStyle = rg(x - r * .35, y - r * .4, 5, r * 1.1, [[0, '#7cbf4e'], [.55, '#4f9a3c'], [1, 'rgba(47,107,51,0)']]); circle(x, y, r); X.fill(); });
+  for (let i = 0; i < 260; i++) {
+    const c = clumps[i % clumps.length], a = hash(i) * Math.PI * 2, d = Math.sqrt(hash(i + 50)) * c[2];
+    const x = c[0] + Math.cos(a) * d, y = c[1] + Math.sin(a) * d;
+    X.fillStyle = y < c[1] - c[2] * .2 ? 'rgba(170,220,110,.55)' : 'rgba(25,70,30,.45)';
+    ell(x, y, 12, 6, hash(i + 9) * 3); X.fill();
+  }
+  X.restore();
+  // anorlar
+  [[-120, 900], [10, 820], [150, 760], [240, 860], [-40, 990], [120, 900], [-180, 800]].forEach(([x, y], i) => {
+    circle(x, y, 20 + hash(i) * 5); ink(rg(x - 7, y - 7, 2, 26, [[0, '#ff7a6b'], [.6, '#d62f2f'], [1, '#8e1a1f']]), 3.5);
+    X.fillStyle = '#8e1a1f'; X.beginPath(); X.moveTo(x - 7, y - 19); X.lineTo(x - 4, y - 29); X.lineTo(x, y - 22); X.lineTo(x + 4, y - 29); X.lineTo(x + 7, y - 19); X.fill();
+    X.fillStyle = 'rgba(255,255,255,.55)'; ell(x - 8, y - 8, 5, 3, -.6); X.fill();
+  });
+}
+function tandir() {
+  const x = 968, y = 1338;
+  X.fillStyle = 'rgba(70,40,15,.28)'; ell(x, y + 6, 120, 18); X.fill();
+  X.beginPath(); X.moveTo(x - 95, y); X.bezierCurveTo(x - 100, y - 120, x - 60, y - 170, x, y - 172); X.bezierCurveTo(x + 60, y - 170, x + 100, y - 120, x + 95, y); X.closePath();
+  ink(rg(x - 40, y - 120, 10, 160, [[0, '#f0c79a'], [.6, '#cf9864'], [1, '#9c6a3c']]), 5);
+  X.strokeStyle = 'rgba(110,60,25,.3)'; X.lineWidth = 3; for (let k = 1; k < 4; k++) { X.beginPath(); X.ellipse(x, y - 10, 94 - k * 4, 160 * k / 4, 0, Math.PI, Math.PI * 2); X.stroke(); }
+  ell(x, y - 160, 34, 11); ink('#2a1408', 4);
+  X.fillStyle = 'rgba(255,140,40,.5)'; ell(x, y - 157, 22, 6); X.fill();
+  X.fillStyle = 'rgba(40,20,10,.35)'; ell(x, y - 140, 40, 12); X.fill();
+}
+function sori() {
+  const x = 320, y = 1318, w = 540;
+  X.fillStyle = 'rgba(70,40,15,.3)'; ell(x + w / 2, y + 205, w * .62, 26); X.fill();
+  // oyoqlar (o'yma)
+  [x + 22, x + w - 52].forEach((lx) => { rr(lx, y + 60, 30, 140, 6); ink(lg(lx, 0, lx + 30, 0, [[0, '#8a5228'], [1, '#5a3216']]), 4); X.fillStyle = '#6a3c1b'; for (let k = 0; k < 3; k++) { ell(lx + 15, y + 95 + k * 36, 18, 6); X.fill(); } });
+  // yuqori sath (gilam bilan)
+  X.beginPath(); X.moveTo(x + 20, y - 30); X.lineTo(x + w - 20, y - 30); X.lineTo(x + w, y + 8); X.lineTo(x, y + 8); X.closePath(); ink('#a8322b', 4);
+  // old taxta
+  rr(x, y + 6, w, 60, 8); ink(lg(0, y, 0, y + 66, [[0, '#a8662f'], [1, '#6f3d18']]), 4);
+  X.strokeStyle = 'rgba(255,220,160,.35)'; X.lineWidth = 3; for (let i = 0; i < 9; i++) { const xx = x + 30 + i * 60; X.beginPath(); X.moveTo(xx, y + 22); X.lineTo(xx + 20, y + 36); X.lineTo(xx, y + 50); X.lineTo(xx - 20, y + 36); X.closePath(); X.stroke(); }
+  // osilib turgan gilam (Xorazm naqshi)
+  const gx = x + 60, gw = w - 120;
+  X.beginPath(); X.moveTo(gx, y + 4); X.lineTo(gx + gw, y + 4); X.lineTo(gx + gw - 6, y + 92); X.lineTo(gx + 6, y + 92); X.closePath(); ink('#b3262a', 4);
+  X.save(); X.clip();
+  X.fillStyle = '#1e3f7a'; X.fillRect(gx, y + 4, gw, 14); X.fillRect(gx, y + 76, gw, 16);
+  for (let i = 0; i < 12; i++) { const xx = gx + 18 + i * gw / 12; X.fillStyle = '#f2c14e'; X.beginPath(); X.moveTo(xx, y + 30); X.lineTo(xx + 14, y + 47); X.lineTo(xx, y + 64); X.lineTo(xx - 14, y + 47); X.closePath(); X.fill(); X.fillStyle = '#1e3f7a'; circle(xx, y + 47, 4); X.fill(); }
+  X.fillStyle = '#ffffff'; for (let i = 0; i < 30; i++) { X.fillRect(gx + 4 + i * gw / 30, y + 9, 6, 4); X.fillRect(gx + 4 + i * gw / 30, y + 82, 6, 4); }
+  X.restore();
+  X.strokeStyle = '#f2e3c0'; X.lineWidth = 3; for (let i = 0; i <= 26; i++) { const xx = gx + 8 + i * (gw - 16) / 26; X.beginPath(); X.moveTo(xx, y + 92); X.lineTo(xx + Math.sin(i) * 2, y + 106); X.stroke(); }
+  // ko'rpacha (yostiq) orqada
+  rr(x + 40, y - 62, 170, 40, 18); ink(lg(0, y - 62, 0, y - 22, [[0, '#4a8fd6'], [1, '#2a5ca0']]), 4);
+  X.save(); rr(x + 40, y - 62, 170, 40, 18); X.clip(); X.fillStyle = 'rgba(255,255,255,.5)'; for (let i = 0; i < 9; i++) X.fillRect(x + 48 + i * 20, y - 62, 6, 40); X.restore();
+  // choynak va piyola
+  const cx = 795, cy = y - 34;
+  ell(cx, cy - 34, 40, 36); ink(rg(cx - 14, cy - 48, 4, 44, [[0, '#ffffff'], [1, '#d9e6f4']]), 4);
+  X.fillStyle = '#2b6db3'; for (let k = 0; k < 5; k++) { circle(cx - 24 + k * 12, cy - 30 + Math.sin(k) * 6, 5); X.fill(); }
+  X.beginPath(); X.moveTo(cx + 36, cy - 40); X.quadraticCurveTo(cx + 64, cy - 44, cx + 70, cy - 66); ink(null, 8); X.lineWidth = 4; X.strokeStyle = '#eef4fb'; X.stroke();
+  ell(cx, cy - 70, 16, 6); ink('#2b6db3', 3); circle(cx, cy - 78, 6); ink('#2b6db3', 3);
+  X.beginPath(); X.moveTo(cx - 40, cy - 50); X.quadraticCurveTo(cx - 64, cy - 36, cx - 40, cy - 16); ink(null, 5);
+  X.beginPath(); X.moveTo(712, cy - 22); X.quadraticCurveTo(727, cy + 6, 742, cy - 22); X.closePath(); ink('#ffffff', 3.5);
+  X.fillStyle = '#2b6db3'; X.fillRect(716, cy - 18, 22, 4);
+}
+function dutor() {
+  X.save(); X.translate(1012, 1600); X.rotate(.17);
+  X.fillStyle = 'rgba(70,40,15,.25)'; ell(-30, 132, 80, 14); X.fill();
+  rr(-11, -540, 22, 480, 8); ink(lg(-11, 0, 11, 0, [[0, '#a2602a'], [1, '#5e2f10']]), 4);
+  X.strokeStyle = '#3a1d08'; X.lineWidth = 2; for (let k = 0; k < 12; k++) { X.beginPath(); X.moveTo(-11, -500 + k * 32); X.lineTo(11, -500 + k * 32); X.stroke(); }
+  rr(-17, -585, 34, 56, 8); ink('#5e2f10', 4);
+  X.fillStyle = '#e8d6a8'; [[-22, -572], [22, -572], [-22, -548], [22, -548]].forEach(([px, py]) => { ell(px, py, 7, 4); X.fill(); });
+  X.beginPath(); X.moveTo(0, -84); X.bezierCurveTo(100, -40, 100, 124, 0, 134); X.bezierCurveTo(-100, 124, -100, -40, 0, -84);
+  ink(rg(-28, -10, 8, 120, [[0, '#e7a462'], [.6, '#b4672b'], [1, '#6e3510']]), 5);
+  X.strokeStyle = 'rgba(60,25,5,.45)'; X.lineWidth = 2.5; for (let k = -2; k <= 2; k++) { X.beginPath(); X.moveTo(k * 22, -76); X.quadraticCurveTo(k * 34, 30, k * 18, 128); X.stroke(); }
+  rr(-22, 92, 44, 10, 3); ink('#3a1d08', 2);
+  X.strokeStyle = '#fff4d6'; X.lineWidth = 1.8; X.beginPath(); X.moveTo(-3, -560); X.lineTo(-3, 96); X.moveTo(3, -560); X.lineTo(3, 96); X.stroke();
+  X.strokeStyle = '#c7372f'; X.lineWidth = 5; X.beginPath(); X.moveTo(0, -585); X.quadraticCurveTo(-30, -600, -36, -560); X.stroke();
+  X.fillStyle = '#f2c14e'; ell(-38, -548, 7, 14); X.fill();
+  X.restore();
+}
+let GROUND;
+function bakeGround() { GROUND = bake(-260, 600, 1600, 1400, 2, () => { floor(); pomegranateTree(); tandir(); sori(); dutor(); }); }
+
+// ================= JONLI DETALLAR
+function smoke(t) {
+  for (let i = 0; i < 7; i++) {
+    const life = ((t * .32 + i / 7) % 1);
+    const x = 968 + Math.sin(life * 6 + i) * 22 + life * 60, y = 1176 - life * 420;
+    X.fillStyle = `rgba(235,230,225,${.28 * Math.sin(life * Math.PI)})`; circle(x, y, 18 + life * 55); X.fill();
+  }
+}
+function hen(x, y, s, t, run = 0, face = 1) {
+  X.save(); X.translate(x, y); X.scale(s * face, s);
+  const peck = run ? 0 : Math.max(0, Math.sin(t * 3.1)) ** 6;
+  const step = run ? Math.sin(t * 30) : 0;
+  X.fillStyle = 'rgba(70,40,15,.25)'; ell(0, 4, 60, 10); X.fill();
+  // oyoqlar
+  X.strokeStyle = '#e9a12b'; X.lineWidth = 6; X.lineCap = 'round';
+  [[-12, step], [12, -step]].forEach(([lx, st]) => { X.beginPath(); X.moveTo(lx, -42); X.lineTo(lx + st * 16, -6); X.lineTo(lx + st * 16 + 12, 0); X.stroke(); });
+  X.save(); X.rotate(run ? .25 : peck * .5);
+  // dum
+  X.beginPath(); X.moveTo(-40, -70); X.quadraticCurveTo(-95, -120 + Math.sin(t * 20) * run * 6, -70, -150); X.quadraticCurveTo(-60, -110, -30, -96); ink('#5a2c14', 4);
+  // tana
+  ell(0, -76, 56, 42); ink(rg(-10, -96, 6, 66, [[0, '#f3a35a'], [.7, '#c8642a'], [1, '#8f3f16']]), 4.5);
+  X.fillStyle = 'rgba(255,240,210,.55)'; ell(28, -66, 22, 26); X.fill();
+  // qanot
+  X.save(); X.translate(-8, -82); X.rotate(run ? Math.sin(t * 34) * .7 - .4 : 0);
+  ell(0, 6, 30, 20, .2); ink('#a9501f', 4); X.strokeStyle = 'rgba(70,30,10,.45)'; X.lineWidth = 2.5; for (let k = 0; k < 3; k++) { X.beginPath(); X.arc(-6 + k * 10, 10, 12, 0, Math.PI * .8); X.stroke(); }
+  X.restore();
+  // bosh
+  X.save(); X.translate(40, -116 + peck * 34); X.rotate(peck * .9);
+  X.fillStyle = '#d32f2f'; circle(-6, -28, 10); X.fill(); circle(6, -30, 11); X.fill(); circle(16, -24, 9); X.fill();
+  circle(0, 0, 26); ink('#e07a36', 4);
+  X.beginPath(); X.moveTo(22, -6); X.lineTo(44, 2); X.lineTo(22, 10); X.closePath(); ink('#f5b82e', 3);
+  X.fillStyle = '#d32f2f'; ell(24, 18, 7, 11); X.fill();
+  X.fillStyle = '#fff'; circle(8, -6, 8); X.fill(); X.fillStyle = '#111'; circle(10 + run * 2, -6, 4.5); X.fill();
+  X.restore();
+  X.restore();
+  X.restore();
+}
+
+// ================= SEHRLI QO'N
+let MELON;
+function bakeMelon() {
+  const rx = 180, ry = 112;
+  MELON = bake(-rx - 10, -ry - 10, rx * 2 + 20, ry * 2 + 20, 2.2, () => {
+    ell(0, 0, rx, ry); X.fillStyle = rg(-70, -55, 10, rx * 1.1, [[0, '#fff6b0'], [.45, '#f5d24a'], [.85, '#d39a17'], [1, '#a8700c']]); X.fill();
+    X.save(); ell(0, 0, rx, ry); X.clip();
+    // to'r naqshi (Xorazm qo'nining po'sti)
+    X.strokeStyle = 'rgba(150,115,40,.55)'; X.lineWidth = 2.6;
+    for (let i = 0; i < 170; i++) { const x = (hash(i) - .5) * rx * 2, y = (hash(i + 70) - .5) * ry * 2, a = hash(i + 7) * Math.PI; X.beginPath(); X.moveTo(x, y); X.lineTo(x + Math.cos(a) * 26, y + Math.sin(a) * 18); X.lineTo(x + Math.cos(a + 1.3) * 34, y + Math.sin(a + 1.3) * 22); X.stroke(); }
+    X.strokeStyle = 'rgba(120,140,40,.5)'; X.lineWidth = 7;
+    for (let i = -2; i <= 2; i++) { X.beginPath(); X.ellipse(0, 0, Math.abs(i) * 64 + 10, ry + 4, 0, 0, Math.PI * 2); X.stroke(); }
+    X.fillStyle = 'rgba(255,255,240,.5)'; ell(-70, -60, 60, 22, -.25); X.fill();
+    X.restore();
+    ell(0, 0, rx, ry); ink(null, 5);
+  });
+}
+function melon(t) {
+  const cx = 590, cy = 1218, rx = 180, ry = 112, cr = T.crack;
+  const glow = .5 + .25 * Math.sin(t * 4);
+  // sehrli nur
+  if (t < cr + 3) {
+    const k = t < cr ? glow + clamp((t - T.wobble) / 1.35) * .6 : glow * (1 - clamp((t - cr) / 3)) + 1.4 * Math.max(0, 1 - (t - cr) / .9);
+    X.save(); X.globalCompositeOperation = 'lighter';
+    X.fillStyle = rg(cx, cy, 40, 420, [[0, `rgba(255,236,140,${.5 * k})`], [1, 'rgba(255,220,120,0)']]); circle(cx, cy, 420); X.fill();
+    X.restore();
+  }
+  // soya
+  X.fillStyle = 'rgba(70,20,10,.3)'; ell(cx, cy + ry - 6, rx * .9, 16); X.fill();
   let rot = 0, jump = 0;
-  if (t > T.wobble && t < cr) { const u = t - T.wobble; rot = Math.sin(u * 22) * .09 * (u / 1.35 + .3); jump = Math.abs(Math.sin(u * 11)) * 10 * (u / 1.35); }
+  if (t > T.wobble && t < cr) { const u = t - T.wobble; rot = Math.sin(u * 22) * .085 * (u / 1.35 + .3); jump = Math.abs(Math.sin(u * 11)) * 14 * (u / 1.35); }
   const open = eOut((t - cr) / .45);
-  const drawHalf = (side) => {
+  const half = (side) => {
     X.save();
-    X.translate(cx + side * open * 95, cy - jump);
-    X.rotate(rot + side * open * .55);
-    X.beginPath(); X.ellipse(0, 0, rx, ry, 0, side < 0 ? Math.PI / 2 : -Math.PI / 2, side < 0 ? Math.PI * 1.5 : Math.PI / 2); X.closePath(); X.clip();
-    const g = X.createRadialGradient(-60, -50, 20, 0, 0, rx);
-    g.addColorStop(0, '#fff3a0'); g.addColorStop(.6, '#f3c93a'); g.addColorStop(1, '#c98f12');
-    X.fillStyle = g; ell(0, 0, rx, ry); X.fill();
-    X.strokeStyle = 'rgba(140,110,30,.55)'; X.lineWidth = 3;          // to'r naqshi
-    for (let i = -6; i <= 6; i++) { X.beginPath(); X.moveTo(i * 30 - 60, -ry); X.lineTo(i * 30 + 60, ry); X.stroke(); X.beginPath(); X.moveTo(i * 30 + 60, -ry); X.lineTo(i * 30 - 60, ry); X.stroke(); }
-    X.strokeStyle = 'rgba(110,140,40,.6)'; X.lineWidth = 6;
-    for (let i = -2; i <= 2; i++) { X.beginPath(); X.ellipse(0, 0, Math.abs(i) * 60 + 8, ry, 0, 0, Math.PI * 2); X.stroke(); }
-    if (open > 0) {  // ichi: to'q sariq et va urug'lar
-      X.fillStyle = '#ffb347'; X.fillRect(side < 0 ? -14 : 0, -ry, 14, ry * 2);
-      X.fillStyle = '#fff0b0'; for (let k = -3; k <= 3; k++) { ell(side * -8, k * 26, 5, 9); X.fill(); }
+    X.translate(cx + side * open * 95, cy - jump + open * 22);
+    X.rotate(rot + side * open * .32);
+    X.save(); X.beginPath(); X.rect(side < 0 ? -rx - 12 : 0, -ry - 12, rx + 12, ry * 2 + 24); X.clip();
+    X.drawImage(MELON.c, MELON.x0, MELON.y0, MELON.w, MELON.h); X.restore();
+    if (open > 0) {   // kesilgan yuzasi: to'q sariq et, urug'lar
+      const fw = 8 + open * 30;
+      ell(0, 0, fw, ry - 4); ink(rg(side * fw * .2, 0, 5, ry, [[0, '#fff1c2'], [.5, '#ffc46b'], [1, '#f39a2c']]), 4);
+      X.fillStyle = '#f7e6b2'; for (let k = -4; k <= 4; k++) { ell(side * fw * .1, k * 21, fw * .18 + 2, 6); X.fill(); }
     }
     X.restore();
   };
-  if (open <= 0) { drawHalf(-1); drawHalf(1); X.save(); X.translate(cx, cy - jump); X.rotate(rot); X.fillStyle = '#6b8e23'; rr(rx - 12, -8, 30, 14, 6); X.fill(); X.restore(); }
-  else { drawHalf(-1); drawHalf(1); }
-  // yorilish chizig'i
-  if (t > cr - .5 && t < cr) {
-    const k = (t - cr + .5) / .5;
-    X.strokeStyle = '#3b2a0a'; X.lineWidth = 5; X.beginPath(); X.moveTo(cx, cy - ry - jump);
-    for (let i = 1; i <= 6; i++) X.lineTo(cx + (i % 2 ? 14 : -14), cy - ry - jump + (ry * 2 * k) * i / 6);
-    X.stroke();
+  if (open <= 0) {
+    X.save(); X.translate(cx, cy - jump); X.rotate(rot);
+    X.drawImage(MELON.c, MELON.x0, MELON.y0, MELON.w, MELON.h);
+    // bandi va jingalak gajak
+    X.beginPath(); X.moveTo(rx - 6, -6); X.quadraticCurveTo(rx + 26, -26, rx + 32, -8); ink(null, 9); X.strokeStyle = '#6e9a2a'; X.lineWidth = 5; X.stroke();
+    X.strokeStyle = '#5c8a22'; X.lineWidth = 3; X.beginPath(); X.arc(rx + 40, -20, 10, Math.PI, Math.PI * 2.7); X.stroke();
+    X.beginPath(); X.moveTo(rx + 14, -16); X.bezierCurveTo(rx + 30, -70, rx + 80, -60, rx + 70, -24); X.bezierCurveTo(rx + 50, -40, rx + 30, -30, rx + 14, -16); ink('#5ea534', 3.5);
+    // yorilish va undan sizib chiqqan nur
+    if (t > cr - .7) {
+      const k = clamp((t - cr + .7) / .7);
+      const crackPath = () => { X.beginPath(); X.moveTo(0, -ry); for (let i = 1; i <= 7; i++) X.lineTo(i % 2 ? 16 : -16, -ry + ry * 2 * k * i / 7); };
+      X.save(); X.globalCompositeOperation = 'lighter';
+      X.strokeStyle = `rgba(255,245,180,${.9 * k})`; X.lineWidth = 6 + k * 10; X.shadowColor = '#fff2a0'; X.shadowBlur = 30;
+      crackPath(); X.stroke(); X.restore();
+      X.strokeStyle = '#3b2a0a'; X.lineWidth = 3; crackPath(); X.stroke();
+    }
+    X.restore();
+  } else { half(-1); half(1); }
+  // qo'n atrofida aylanuvchi yaltiroqlar
+  if (t < cr) for (let i = 0; i < 6; i++) {
+    const a = t * 1.6 + i * Math.PI / 3, r = 1 + .15 * Math.sin(t * 3 + i);
+    sparkle(cx + Math.cos(a) * rx * 1.25 * r, cy - jump + Math.sin(a) * ry * .9 * r - 20, 9 + 5 * Math.sin(t * 5 + i), .5 + .5 * Math.sin(a));
   }
-  // "ŞARAQ!"
-  if (t > cr && t < cr + 1.2) {
-    const k = eBack((t - cr) / .3), a = 1 - clamp((t - cr - .8) / .4);
-    X.save(); X.globalAlpha = a; X.translate(cx + 40, cy - 250); X.rotate(-.12); X.scale(k, k);
-    burst(0, 0, 230, 160, '#ffdd33', '#ff5a1f');
-    X.font = '800 120px Baloo'; X.textAlign = 'center'; X.textBaseline = 'middle'; X.lineJoin = 'round';
-    X.lineWidth = 18; X.strokeStyle = '#7a1d00'; X.strokeText('ŞARAQ!', 0, 6); X.fillStyle = '#fff'; X.fillText('ŞARAQ!', 0, 6);
+}
+function crackFX(t) {   // yorilishdagi portlash: halqa, urug'lar, yulduzlar
+  const cr = T.crack, cx = 590, cy = 1218; const u = t - cr; if (u < 0 || u > 1.6) return;
+  X.save(); X.globalCompositeOperation = 'lighter';
+  if (u < .6) { X.strokeStyle = `rgba(255,240,170,${(1 - u / .6) * .9})`; X.lineWidth = 26 * (1 - u / .6) + 1; ell(cx, cy, 60 + u * 900, 30 + u * 420); X.stroke(); }
+  X.fillStyle = lg(0, cy, 0, cy - 1100, [[0, `rgba(255,250,200,${.85 * Math.max(0, 1 - u / .7)})`], [1, 'rgba(255,240,150,0)']]);
+  X.beginPath(); X.moveTo(cx - 60, cy); X.lineTo(cx - 220, cy - 1100); X.lineTo(cx + 220, cy - 1100); X.lineTo(cx + 60, cy); X.fill();
+  X.restore();
+  for (let i = 0; i < 26; i++) {
+    const a = -Math.PI / 2 + (hash(i + 20) - .5) * 2.6, sp = 500 + hash(i + 30) * 700, g = 1400;
+    const x = cx + Math.cos(a) * sp * u, y = cy - 30 + Math.sin(a) * sp * u + g * u * u * .5;
+    const fade = 1 - u / 1.6;
+    X.save(); X.globalAlpha = fade;
+    if (i % 3 === 0) { X.fillStyle = '#ffd54a'; star(x, y, 16, .45); X.fill(); }
+    else { X.translate(x, y); X.rotate(u * 12 + i); X.fillStyle = '#f8edc5'; ell(0, 0, 9, 5); X.fill(); X.strokeStyle = '#b48a3a'; X.lineWidth = 2; X.stroke(); }
     X.restore();
   }
 }
-function burst(x, y, rx, ry, c1, c2) {
-  X.beginPath();
-  for (let i = 0; i <= 24; i++) { const a = i / 24 * Math.PI * 2, r = i % 2 ? .72 : 1; X.lineTo(x + Math.cos(a) * rx * r, y + Math.sin(a) * ry * r); }
-  X.closePath(); X.fillStyle = c1; X.fill(); X.lineWidth = 10; X.strokeStyle = c2; X.stroke();
+function sharaq(t) {
+  const cr = T.crack, cx = 650, cy = 960;
+  if (t < cr || t > cr + 1.3) return;
+  const k = eBack((t - cr) / .3), a = 1 - clamp((t - cr - .9) / .4);
+  X.save(); X.globalAlpha = a; X.translate(cx, cy); X.rotate(-.12); X.scale(k, k);
+  X.beginPath(); for (let i = 0; i <= 24; i++) { const ang = i / 24 * Math.PI * 2, r = i % 2 ? .7 : 1; X.lineTo(Math.cos(ang) * 250 * r, Math.sin(ang) * 165 * r); } X.closePath();
+  ink(rg(0, 0, 10, 250, [[0, '#fff7a8'], [1, '#ffc21a']]), 11, '#ff5a1f');
+  X.font = '800 124px Baloo'; X.textAlign = 'center'; X.textBaseline = 'middle'; X.lineJoin = 'round';
+  X.lineWidth = 20; X.strokeStyle = '#7a1d00'; X.strokeText('ŞARAQ!', 0, 8); X.fillStyle = '#fff'; X.fillText('ŞARAQ!', 0, 8);
+  X.restore();
 }
 
-// ---------- Ö harfi
+// ================= Ö HARFI (hajmli)
+let LET;
+function letterSprite(t) {
+  const S = 640, g = LET.g;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, S, S);
+  g.font = '800 420px Baloo'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round';
+  const cx = S / 2, cy = S / 2 + 30;
+  for (let i = 16; i > 0; i--) { g.strokeStyle = i > 13 ? '#5a2a00' : '#c2580a'; g.lineWidth = 30; g.strokeText('Ö', cx + i * 1.1, cy + i * 1.6); }
+  g.lineWidth = 34; g.strokeStyle = '#7a3500'; g.strokeText('Ö', cx, cy);
+  g.lineWidth = 16; g.strokeStyle = '#fff6d0'; g.strokeText('Ö', cx, cy);
+  const q0 = g.createLinearGradient(0, cy - 190, 0, cy + 190); q0.addColorStop(0, '#fff7a0'); q0.addColorStop(.45, '#ffc21a'); q0.addColorStop(1, '#ff7a00');
+  g.fillStyle = q0; g.fillText('Ö', cx, cy);
+  // yaltirash chizig'i harf ustidan o'tadi
+  g.globalCompositeOperation = 'source-atop';
+  const sx = ((t * 380) % 1600) - 500;
+  const q = g.createLinearGradient(sx - 90, 0, sx + 90, 0); q.addColorStop(0, 'rgba(255,255,255,0)'); q.addColorStop(.5, 'rgba(255,255,255,.75)'); q.addColorStop(1, 'rgba(255,255,255,0)');
+  g.save(); g.translate(cx, cy); g.rotate(.5); g.translate(-cx, -cy); g.fillStyle = q; g.fillRect(sx - 90, -200, 180, S + 400); g.restore();
+  g.globalCompositeOperation = 'source-over';
+  return LET.c;
+}
 function rays(t) {
   const land = t - T.land; if (land <= 0) return;
-  X.save(); X.translate(540, 520); X.rotate(t * .5);
-  const a = clamp(land / .4) * (.55 + .15 * Math.sin(t * 3));
-  for (let i = 0; i < 14; i++) { X.rotate(Math.PI * 2 / 14); X.fillStyle = `rgba(255,230,120,${a * .5})`; X.beginPath(); X.moveTo(0, 0); X.lineTo(-40, -520); X.lineTo(40, -520); X.fill(); }
+  X.save(); X.translate(540, 520); X.rotate(t * .35); X.globalCompositeOperation = 'lighter';
+  const a = clamp(land / .4) * (.5 + .15 * Math.sin(t * 3));
+  for (let i = 0; i < 16; i++) { X.rotate(Math.PI * 2 / 16); X.fillStyle = `rgba(255,224,130,${a * (i % 2 ? .22 : .38)})`; X.beginPath(); X.moveTo(0, 0); X.lineTo(-48, -620); X.lineTo(48, -620); X.fill(); }
+  X.fillStyle = rg(0, 0, 10, 330, [[0, `rgba(255,240,170,${a * .9})`], [1, 'rgba(255,230,140,0)']]); circle(0, 0, 330); X.fill();
   X.restore();
 }
 function letterO(t) {
   if (t < T.fly) return;
-  const sx = 590, sy = 1200, ex = 540, ey = 520;
+  const sx = 590, sy = 1170, ex = 540, ey = 520;
   const k = clamp((t - T.fly) / (T.land - T.fly));
-  const x = lerp(sx, ex, eInOut(k)), y = lerp(sy, ey, eOut(k)) - Math.sin(k * Math.PI) * 220;
   const land = t - T.land;
-  const sq = land > 0 ? 1 + Math.sin(land * 18) * Math.exp(-land * 5) * .18 : 1;
-  const s = lerp(.25, 1, eOut(k)) * (land > 0 ? 1 : 1);
-  const spin = k < 1 ? (1 - eOut(k)) * Math.PI * 4 : 0;
-  if (false) {
-    X.save(); X.translate(ex, ey); X.rotate(t * .5);
-    const a = clamp(land / .4) * (.55 + .15 * Math.sin(t * 3));
-    for (let i = 0; i < 14; i++) { X.rotate(Math.PI * 2 / 14); X.fillStyle = `rgba(255,230,120,${a * .5})`; X.beginPath(); X.moveTo(0, 0); X.lineTo(-40, -520); X.lineTo(40, -520); X.fill(); }
-    X.restore();
-  }
+  const x = lerp(sx, ex, eInOut(k)), y = lerp(sy, ey, eOut(k)) - Math.sin(k * Math.PI) * 240 + (land > 0 ? Math.sin(land * 2.2) * 10 : 0);
+  const sq = land > 0 ? 1 + Math.sin(land * 18) * Math.exp(-land * 5) * .2 : 1;
+  const s = lerp(.2, 1, eOut(k));
+  const spin = k < 1 ? (1 - eOut(k)) * Math.PI * 4 : Math.sin(land * 1.7) * .04;
+  // iz (dum)
+  if (k < 1) for (let i = 1; i < 10; i++) { const kk = clamp(k - i * .025); const tx = lerp(sx, ex, eInOut(kk)), ty = lerp(sy, ey, eOut(kk)) - Math.sin(kk * Math.PI) * 240; X.fillStyle = `rgba(255,220,100,${.5 - i * .05})`; star(tx, ty, 26 - i * 2); X.fill(); }
+  const spr = letterSprite(t);
   X.save(); X.translate(x, y); X.rotate(spin); X.scale(s / sq, s * sq);
-  X.font = '800 420px Baloo'; X.textAlign = 'center'; X.textBaseline = 'middle'; X.lineJoin = 'round';
-  X.lineWidth = 44; X.strokeStyle = '#0d6e86'; X.strokeText('Ö', 0, 30);
-  X.lineWidth = 22; X.strokeStyle = '#ffffff'; X.strokeText('Ö', 0, 30);
-  const g = X.createLinearGradient(0, -170, 0, 200); g.addColorStop(0, '#fff08a'); g.addColorStop(.5, '#ffc21a'); g.addColorStop(1, '#ff8a00');
-  X.fillStyle = g; X.fillText('Ö', 0, 30);
+  X.drawImage(spr, -320, -320, 640, 640);
   X.restore();
-  // uchqunlar
-  for (let i = 0; i < 16; i++) {
+  for (let i = 0; i < 20; i++) {
     const a = hash(i) * Math.PI * 2, life = (t - T.land - hash(i + 9) * .3);
-    if (life < 0 || life > 1.2) continue;
-    const r = 120 + life * 420; X.fillStyle = `rgba(255,${200 + 50 * hash(i + 3)},80,${1 - life / 1.2})`;
-    star(ex + Math.cos(a) * r, ey + Math.sin(a) * r * .8, 16 * (1 - life / 1.2) + 4);
+    if (life < 0 || life > 1.3) continue;
+    const r = 130 + life * 460; X.fillStyle = `rgba(255,${200 + 50 * hash(i + 3)},80,${1 - life / 1.3})`;
+    star(ex + Math.cos(a) * r, ey + Math.sin(a) * r * .8, 18 * (1 - life / 1.3) + 4); X.fill();
   }
+  if (land > 0) for (let i = 0; i < 5; i++) { const ph = (t * .8 + i / 5) % 1; sparkle(ex + Math.cos(i * 2.4) * 230, ey + Math.sin(i * 2.4) * 190, 18 * Math.sin(ph * Math.PI), Math.sin(ph * Math.PI)); }
 }
-function star(x, y, r) { X.beginPath(); for (let i = 0; i < 10; i++) { const a = i * Math.PI / 5 - Math.PI / 2, q = i % 2 ? r * .45 : r; X.lineTo(x + Math.cos(a) * q, y + Math.sin(a) * q); } X.closePath(); X.fill(); }
 
-// ---------- Baxşi ota
-function curlyHat(x, y, w, h, t) {
-  // ch'og'irma: baland, jingalak qora qo'y junidan
-  X.fillStyle = '#1d1712';
-  rr(x - w / 2, y - h, w, h, [w * .45, w * .45, 18, 18]); X.fill();
-  for (let r = 0; r < 7; r++) for (let c = 0; c < 7; c++) {
-    const cx = x - w / 2 + 18 + c * (w - 36) / 6 + (r % 2) * 10, cy = y - h + 26 + r * (h - 40) / 6;
-    if (Math.abs(cx - x) > w / 2 - 10 - (r === 0 ? 30 : 0)) continue;
-    X.fillStyle = '#2b231b'; circle(cx, cy, 21); X.fill();
-    X.strokeStyle = '#4a3c2e'; X.lineWidth = 4; X.beginPath(); X.arc(cx - 3, cy - 3, 11, Math.PI * .9, Math.PI * 2.1); X.stroke();
+// ================= BAXŞI OTA
+function mixPose(base, list) {
+  const P = { ...base };
+  list.forEach(([w, p]) => { if (w <= 0) return; for (const k in p) P[k] = P[k] + (p[k] - base[k]) * w; });
+  return P;
+}
+const IDLE = { lean: 0, lookX: .15, lookY: 0, brow: .15, worry: 0, wide: 0, smile: .45, oMouth: 0, aL: .22, bL: .25, aR: .22, bR: .25, headTilt: 0, bow: 0, happyEyes: 0, wink: 0 };
+function otaPose(t) {
+  const l1 = line('l1'), l2 = line('l2'), l4 = line('l4');
+  const curious = win(t, l1.t0 - .2, T.wobble, .35);
+  const worried = win(t, T.wobble, T.crack, .2);
+  const startle = t > T.crack ? Math.exp(-(t - T.crack) * 2.6) : 0;
+  const track = win(t, T.fly, T.land + .3, .15);
+  const cheer = win(t, T.land + .1, l2.t1 + .3, .25);
+  const explain = win(t, L3.p1a - .1, L3.p1b + .2, .4);
+  const proud = win(t, L3.p2a - .1, L3.p2b + .1, .3);
+  const beckon = win(t, L3.p3a - .1, L3.p3b + .1, .35);
+  const toLamb = win(t, T.lamb - .1, T.end - .1, .4);
+  const listen = win(t, l4.t0, l4.t1, .3);
+  const henRun = win(t, T.end + .05, T.end + 1.3, .2);
+  const wink = win(t, T.end + 1.35, 99, .2);
+  const P = mixPose(IDLE, [
+    [curious, { lean: .07, lookX: .9, lookY: .5, brow: .7, wide: .35, smile: .2, aR: 1.25, bR: .35, aL: .12, bL: -2.35, headTilt: .1 }],
+    [worried, { lean: -.05, lookX: .9, lookY: .45, brow: .9, worry: 1, wide: .55, smile: -.4, oMouth: .7, aL: .55, bL: -1.7, aR: .55, bR: -1.7, headTilt: -.05 }],
+    [track, { lookX: .5, lookY: -1, brow: 1, wide: 1, oMouth: 1, smile: 0, aL: 1.9, bL: .5, aR: 1.9, bR: .5, headTilt: -.06 }],
+    [cheer, { lookX: 0, lookY: -.5, brow: .6, wide: .3, smile: 1, aL: 2.55, bL: .3, aR: 2.55, bR: .3 }],
+    [explain, { lookX: 0, lookY: 0, brow: .45, smile: .7, aR: 2.25, bR: .35, aL: .45, bL: -1.25, headTilt: .04 }],
+    [proud, { lookX: 0, brow: .3, smile: 1, happyEyes: 1, aR: .1, bR: -2.05, aL: .45, bL: -1.25, bow: 1, headTilt: -.08 }],
+    [beckon, { lookX: 0, brow: .55, smile: .9, aR: 1.15, bR: 1.35, aL: .75, bL: .55, lean: .03 }],
+    [toLamb, { lookX: 1, lookY: .35, smile: .8, aL: .45, bL: -1.25, aR: .4, bR: -.3, headTilt: .07 }],
+    [listen, { brow: .7, headTilt: .12, smile: .55 }],
+    [henRun, { lookX: 1, lookY: .6, wide: .8, brow: 1, oMouth: .8, smile: 0, aL: 1.0, bL: .6, aR: 1.0, bR: .6 }],
+    [wink, { lookX: 0, lookY: 0, smile: 1, wink: 1, brow: .4, aR: 1.0, bR: 1.9, aL: .45, bL: -1.25, headTilt: -.06 }],
+  ]);
+  P.startle = startle;
+  P.hop = startle * 70 * Math.abs(Math.sin((t - T.crack) * 9)) + cheer * Math.abs(Math.sin(t * 7.5)) * 22;
+  P.hat = startle;
+  P.cheerOsc = cheer; P.beckon = beckon; P.track = track;
+  return P;
+}
+function sleeve(len, w0, w1, trim) {
+  const path = () => { X.beginPath(); X.moveTo(-w0, 0); X.lineTo(-w1, len); X.quadraticCurveTo(0, len + 10, w1, len); X.lineTo(w0, 0); X.quadraticCurveTo(0, -12, -w0, 0); X.closePath(); };
+  path(); X.fillStyle = '#6b1d3c'; X.fill();
+  X.save(); path(); X.clip();
+  for (let i = -6; i < 7; i++) { X.fillStyle = ['#2f7d5b', '#d9a441', '#7a2a55', '#c43a32'][(i + 8) % 4]; X.fillRect(i * 10 - 3, -20, 4, len + 40); }
+  X.fillStyle = lg(-w0, 0, w0, 0, [[0, 'rgba(255,255,255,.12)'], [1, 'rgba(0,0,0,.28)']]); X.fillRect(-w0 - 5, -20, w0 * 2 + 10, len + 40);
+  if (trim) { X.fillStyle = '#2a1a40'; X.fillRect(-w1 - 5, len - 18, w1 * 2 + 10, 30); X.fillStyle = '#e3b342'; X.fillRect(-w1 - 5, len - 20, w1 * 2 + 10, 4); }
+  X.restore();
+  path(); ink(null, 5);
+}
+function hand(side) {
+  ell(0, 0, 28, 33); ink(rg(-8, -10, 4, 36, [[0, '#f6d1ab'], [1, '#d89a6c']]), 4.5);
+  X.beginPath(); X.ellipse(side * 24, -8, 11, 20, side * .6, 0, Math.PI * 2); ink('#eec09a', 4);
+  X.strokeStyle = 'rgba(120,60,30,.45)'; X.lineWidth = 2.5; for (let k = -1; k <= 1; k++) { X.beginPath(); X.moveTo(k * 10, 18); X.lineTo(k * 11, 30); X.stroke(); }
+}
+function arm(x, y, side, a, b, wave = 0) {
+  X.save(); X.translate(x, y); X.rotate(-side * a);
+  sleeve(150, 38, 34, false);
+  X.translate(0, 138); X.rotate(-side * (b + wave));
+  sleeve(130, 34, 40, true);
+  X.translate(0, 160); hand(side);
+  X.restore();
+}
+function curlyHat(w, h) {
+  // chog'irma: baland, jingalak qo'y junidan
+  const base = () => { X.moveTo(-w / 2, 0); X.bezierCurveTo(-w / 2 - 14, -h * .6, -w * .38, -h, 0, -h - 6); X.bezierCurveTo(w * .38, -h, w / 2 + 14, -h * .6, w / 2, 0); X.quadraticCurveTo(0, 22, -w / 2, 0); X.closePath(); };
+  const bumps = [];
+  for (let i = 0; i <= 16; i++) { const u = i / 16, a = Math.PI * (1 - u); bumps.push([Math.cos(a) * (w / 2 + 4), -Math.sin(a) * (h + 2) * (.15 + .85 * Math.sin(u * Math.PI) ** .35) - 8, 17]); }
+  const path = () => { X.beginPath(); base(); bumps.forEach(([x, y, r]) => { X.moveTo(x + r, y); X.arc(x, y, r, 0, Math.PI * 2); }); };
+  path(); X.lineWidth = 10; X.strokeStyle = INK; X.stroke(); X.fillStyle = '#2a201a'; X.fill();
+  X.save(); path(); X.clip();
+  for (let r = 0; r < 8; r++) for (let c = 0; c < 9; c++) {
+    const cx = -w / 2 + 6 + c * w / 8 + (r % 2) * 14, cy = -h + 22 + r * h / 7.6;
+    const lit = clamp(1 - (cx + w * .3) / w - (cy + h) / h * .4);
+    X.fillStyle = `rgb(${60 + lit * 50},${48 + lit * 40},${38 + lit * 30})`; circle(cx, cy, 18); X.fill();
+    X.strokeStyle = `rgba(${110 + lit * 60},${92 + lit * 50},${72 + lit * 40},.9)`; X.lineWidth = 4; X.beginPath(); X.arc(cx - 2, cy - 2, 10, Math.PI * .8, Math.PI * 2.2); X.stroke();
+    X.strokeStyle = 'rgba(0,0,0,.4)'; X.lineWidth = 3; X.beginPath(); X.arc(cx, cy, 17, Math.PI * .1, Math.PI * .9); X.stroke();
   }
-  X.fillStyle = 'rgba(255,255,255,.07)'; rr(x - w / 2 + 14, y - h + 18, w * .25, h - 40, 30); X.fill();
+  X.fillStyle = rg(-w * .25, -h * .7, 10, w, [[0, 'rgba(255,255,255,.12)'], [1, 'rgba(0,0,0,.3)']]); X.fillRect(-w, -h - 20, w * 2, h + 50);
+  X.restore();
+  X.fillStyle = '#3a2d22'; X.beginPath(); X.ellipse(0, 4, w / 2 + 6, 16, 0, 0, Math.PI * 2); X.fill(); X.strokeStyle = INK; X.lineWidth = 5; X.stroke();
 }
 function ota(t) {
-  const baseX = 255, footY = 1750;
-  const T0 = T;
-  // holatlar
-  const surpriseL1 = win(t, line('l1').t0 - .1, line('l1').t1 + .2, .2);
-  const startle = t > T0.crack ? Math.exp(-(t - T0.crack) * 3) : 0;
-  const cheer = win(t, line('l2').t0, line('l2').t1 + .3, .2);
-  const l3 = line('l3');
-  const wave = win(t, l3.t1 - 2.6, l3.t1 + .4, .3);
-  const lookLamb = clamp((t - T0.lamb) / .4);
+  const P = otaPose(t);
   const talk = mouthOf('ota', t);
-  const breathe = Math.sin(t * 2.2) * 6;
-  const lean = surpriseL1 * 10 - startle * 30;
-  const hop = startle * 60 * Math.abs(Math.sin((t - T0.crack) * 8)) + cheer * Math.abs(Math.sin(t * 7)) * 18;
-  X.save(); X.translate(baseX + lean, footY - hop);
-  // soya
-  X.save(); X.translate(0, hop); X.fillStyle = 'rgba(80,40,10,.25)'; ell(0, 0, 160, 26); X.fill(); X.restore();
-  // oyoqlar (etik)
-  X.fillStyle = '#3a2414'; rr(-70, -120, 50, 120, 14); X.fill(); rr(20, -120, 50, 120, 14); X.fill();
-  X.fillStyle = '#24160c'; rr(-84, -28, 74, 30, 12); X.fill(); rr(10, -28, 74, 30, 12); X.fill();
-  // to'n (chopon): yo'l-yo'l
-  const bodyTop = -560 + breathe;
-  X.save();
-  X.beginPath(); X.moveTo(-150, -100); X.quadraticCurveTo(-170, bodyTop + 120, -110, bodyTop); X.lineTo(110, bodyTop); X.quadraticCurveTo(170, bodyTop + 120, 150, -100); X.closePath(); X.clip();
-  const stripes = ['#7b2d8b', '#c7372f', '#2f5fb3', '#f0b429', '#7b2d8b', '#2e9d6a'];
-  for (let i = 0; i < 26; i++) { X.fillStyle = stripes[i % stripes.length]; X.fillRect(-180 + i * 14, bodyTop, 14, 600); }
-  X.fillStyle = 'rgba(0,0,0,.15)'; X.fillRect(-180, bodyTop, 90, 600);
-  X.fillStyle = '#f6efe2'; X.beginPath(); X.moveTo(-40, bodyTop); X.lineTo(40, bodyTop); X.lineTo(10, bodyTop + 200); X.lineTo(-10, bodyTop + 200); X.fill();   // ko'ylak yoqasi
-  X.restore();
-  X.fillStyle = '#e9d9a8'; rr(-152, -330 + breathe * .5, 304, 44, 10); X.fill();   // belbog'
-  X.fillStyle = '#c9a24a'; for (let i = 0; i < 6; i++) { X.fillRect(-140 + i * 50, -322 + breathe * .5, 24, 28); }
-  // qo'llar
-  const gest = t > l3.t0 && t < l3.t1 - 2.6 ? clamp(talk * 2) * (.5 + .3 * Math.sin(t * 5)) : 0;
-  const armL = wave * (2.3 + Math.sin(t * 9) * .3) + cheer * (1.9 + Math.sin(t * 8) * .2) + startle * .9 + surpriseL1 * .45;
-  const armR = cheer * (1.9 + Math.sin(t * 8 + 1) * .2) + gest + startle * 1.0 + surpriseL1 * .8 + lookLamb * .3;
-  arm(-125, bodyTop + 70, -1, armL);
-  arm(125, bodyTop + 70, 1, armR);
-  // bosh
-  const hx = 0 + lookLamb * 8, hy = bodyTop - 105;
-  X.save(); X.translate(hx, hy); X.rotate(lookLamb * .08 - startle * .12 + surpriseL1 * .04);
-  X.fillStyle = '#e6b58a'; ell(-118, 8, 22, 30); X.fill(); ell(118, 8, 22, 30); X.fill();   // quloq
-  X.fillStyle = '#efc49b'; ell(0, 0, 112, 124); X.fill();
-  // soqol (oq)
-  X.fillStyle = '#f7f7f2';
-  X.beginPath(); X.moveTo(-108, 10); X.bezierCurveTo(-120, 170, -40, 260, 0, 290 + talk * 18); X.bezierCurveTo(40, 260, 120, 170, 108, 10); X.bezierCurveTo(60, 80, -60, 80, -108, 10); X.fill();
-  X.strokeStyle = 'rgba(180,180,170,.6)'; X.lineWidth = 4;
-  for (let i = -3; i <= 3; i++) { X.beginPath(); X.moveTo(i * 24, 90); X.quadraticCurveTo(i * 28, 180, i * 12, 260); X.stroke(); }
-  // og'iz
-  const mo = 6 + talk * 34 + startle * 20 + surpriseL1 * 10;
-  X.fillStyle = '#7a2a1e'; ell(0, 88, 30 + talk * 6, mo / 2); X.fill();
-  X.fillStyle = '#ff8f86'; ell(0, 88 + mo / 4, 16, mo / 5); X.fill();
-  // mo'ylov
-  X.fillStyle = '#ffffff';
-  X.beginPath(); X.moveTo(0, 62); X.bezierCurveTo(-40, 40, -100, 60, -96, 96); X.bezierCurveTo(-70, 78, -30, 76, 0, 72); X.fill();
-  X.beginPath(); X.moveTo(0, 62); X.bezierCurveTo(40, 40, 100, 60, 96, 96); X.bezierCurveTo(70, 78, 30, 76, 0, 72); X.fill();
-  // burun
-  X.fillStyle = '#e09e74'; ell(0, 32, 30, 26); X.fill();
-  X.fillStyle = 'rgba(255,255,255,.35)'; ell(-10, 24, 9, 7); X.fill();
-  // ko'zlar
-  const bl = blink(t, 1), wide = 1 + surpriseL1 * .35 + startle * .6;
-  [-46, 46].forEach((ex) => {
-    X.fillStyle = '#fff'; ell(ex, -22, 22 * wide, 20 * wide * (1 - bl)); X.fill();
-    X.fillStyle = '#2b1a10'; ell(ex + lookLamb * 8, -20, 11, 12 * (1 - bl)); X.fill();
-    X.fillStyle = '#fff'; circle(ex + lookLamb * 8 + 4, -25, 4); X.fill();
+  const baseX = 255, footY = 1752;
+  const breathe = Math.sin(t * 2.2) * 5;
+  X.save(); X.translate(baseX, footY);
+  X.fillStyle = 'rgba(70,35,10,.3)'; ell(0, 2, 175 - P.hop * .5, 28); X.fill();
+  X.translate(0, -P.hop); X.rotate(P.lean - P.startle * .12);
+  // etiklar (uchi qayrilgan)
+  [[-48, -1], [48, 1]].forEach(([bx, s]) => {
+    X.beginPath(); X.moveTo(bx - 28, -130); X.lineTo(bx - 30, -22); X.quadraticCurveTo(bx - 30, 0, bx + s * 26, 2); X.quadraticCurveTo(bx + s * 66, 4, bx + s * 64, -18); X.quadraticCurveTo(bx + s * 40, -24, bx + 28, -30); X.lineTo(bx + 28, -130); X.closePath();
+    ink(lg(bx - 30, 0, bx + 30, 0, [[0, '#6b4122'], [1, '#2e1a0c']]), 5);
+    X.fillStyle = 'rgba(255,220,180,.25)'; ell(bx - 10, -90, 7, 26); X.fill();
   });
-  // qoshlar (oq, qalin)
-  const by = -62 - surpriseL1 * 14 - startle * 22 - cheer * 8;
-  X.fillStyle = '#ffffff';
-  rr(-82, by, 66, 18, 9); X.fill(); rr(16, by, 66, 18, 9); X.fill();
+  // to'n (chopon)
+  const top = -575 + breathe, bw = 150, hem = -110;
+  const tonPath = () => { X.beginPath(); X.moveTo(-bw, top + 60); X.quadraticCurveTo(-bw + 10, top, -60, top - 8); X.lineTo(60, top - 8); X.quadraticCurveTo(bw - 10, top, bw, top + 60); X.quadraticCurveTo(bw + 30, -300, bw + 34, hem); X.quadraticCurveTo(0, hem + 24, -bw - 34, hem); X.quadraticCurveTo(-bw - 30, -300, -bw, top + 60); X.closePath(); };
+  tonPath(); X.fillStyle = '#6b1d3c'; X.fill();
+  X.save(); tonPath(); X.clip();
+  for (let i = -20; i < 21; i++) { X.fillStyle = ['#2f7d5b', '#d9a441', '#7a2a55', '#c43a32'][(i + 40) % 4]; X.fillRect(i * 9.5 - 2, top - 20, 4, 700); }
+  X.fillStyle = lg(-bw - 30, 0, bw + 30, 0, [[0, 'rgba(255,240,220,.18)'], [.45, 'rgba(255,255,255,0)'], [1, 'rgba(20,0,10,.42)']]); X.fillRect(-bw - 40, top - 20, bw * 2 + 80, 700);
+  X.strokeStyle = 'rgba(30,0,15,.35)'; X.lineWidth = 5;   // burmalar
+  [[-110, -300, -122, hem], [95, -290, 118, hem], [-40, -280, -55, hem], [30, -270, 48, hem]].forEach(([x0, y0, x1, y1]) => { X.beginPath(); X.moveTo(x0, y0); X.quadraticCurveTo(x0 + (x1 - x0) * .2, (y0 + y1) / 2, x1, y1 + 4); X.stroke(); });
+  // ichki oq ko'ylak va old hoshiyasi
+  X.fillStyle = '#f6efe2'; X.beginPath(); X.moveTo(-46, top - 10); X.lineTo(46, top - 10); X.lineTo(8, top + 230); X.lineTo(-8, top + 230); X.fill();
+  X.fillStyle = '#2a1a40'; X.beginPath(); X.moveTo(-50, top - 10); X.lineTo(-8, top + 230); X.lineTo(-14, hem + 30); X.lineTo(-38, hem + 30); X.lineTo(-30, top + 230); X.lineTo(-74, top - 10); X.fill();
+  X.beginPath(); X.moveTo(50, top - 10); X.lineTo(8, top + 230); X.lineTo(14, hem + 30); X.lineTo(38, hem + 30); X.lineTo(30, top + 230); X.lineTo(74, top - 10); X.fill();
+  X.strokeStyle = '#e3b342'; X.lineWidth = 3; X.beginPath(); X.moveTo(-60, top - 10); X.lineTo(-19, top + 230); X.lineTo(-26, hem + 30); X.moveTo(60, top - 10); X.lineTo(19, top + 230); X.lineTo(26, hem + 30); X.stroke();
+  X.fillStyle = '#2a1a40'; X.fillRect(-bw - 40, hem - 22, bw * 2 + 80, 30); X.fillStyle = '#e3b342'; X.fillRect(-bw - 40, hem - 24, bw * 2 + 80, 4);
+  X.restore();
+  tonPath(); ink(null, 6);
+  // belbog' (bel ro'mol) tugun bilan
+  const by = -330 + breathe * .5;
+  X.beginPath(); X.moveTo(-bw - 16, by); X.quadraticCurveTo(0, by + 14, bw + 16, by); X.lineTo(bw + 18, by + 46); X.quadraticCurveTo(0, by + 60, -bw - 18, by + 46); X.closePath();
+  ink(lg(0, by, 0, by + 50, [[0, '#f3e6c4'], [1, '#cdb685']]), 5);
+  X.strokeStyle = 'rgba(150,110,50,.5)'; X.lineWidth = 3; for (let k = 1; k < 3; k++) { X.beginPath(); X.moveTo(-bw - 14, by + k * 15); X.quadraticCurveTo(0, by + 12 + k * 15, bw + 14, by + k * 15); X.stroke(); }
+  X.fillStyle = '#c7372f'; for (let i = 0; i < 7; i++) { ell(-120 + i * 40, by + 24, 6, 6); X.fill(); }
+  const sw = Math.sin(t * 3) * .06 - P.hop * .002;
+  X.save(); X.translate(-34, by + 40); X.rotate(sw);
+  X.beginPath(); X.moveTo(-14, 0); X.lineTo(-28, 92); X.lineTo(4, 96); X.lineTo(10, 0); X.closePath(); ink('#ecdcb4', 4);
+  X.beginPath(); X.moveTo(12, 0); X.lineTo(26, 80); X.lineTo(50, 74); X.lineTo(30, 0); X.closePath(); ink('#e2cfa2', 4);
+  X.strokeStyle = '#c7372f'; X.lineWidth = 3; for (let k = 0; k < 5; k++) { X.beginPath(); X.moveTo(-26 + k * 7, 94); X.lineTo(-27 + k * 7, 110); X.stroke(); }
+  X.restore();
+  circle(-34, by + 30, 18); ink('#efe0bb', 4);
+  // qo'llar
+  const waveR = P.beckon * Math.sin(t * 9) * .45 + P.cheerOsc * Math.sin(t * 8) * .25;
+  const waveL = P.cheerOsc * Math.sin(t * 8 + 1.3) * .25;
+  const gest = (t > L3.p1a && t < L3.p1b) ? talk * .25 * Math.sin(t * 4) : 0;
+  arm(-bw + 18, top + 62, -1, P.aL + P.startle * 1.6, P.bL + P.startle * .4, waveL);
+  arm(bw - 18, top + 62, 1, P.aR + P.startle * 1.7 + gest, P.bR + P.startle * .4, waveR);
+  // bosh
+  const nod = talk * .06 * Math.sin(t * 7);
+  X.save(); X.translate(4 + P.bow * 18, top - 108 + P.bow * 26 - P.track * 6); X.rotate(P.headTilt + nod * .5 - P.startle * .1);
+  head(t, P, talk);
+  X.restore();
+  X.restore();
+}
+function head(t, P, talk) {
+  // quloqlar
+  [-1, 1].forEach((s) => { ell(s * 116, 10, 24, 34); ink('#e9b48a', 4.5); X.strokeStyle = 'rgba(150,80,50,.5)'; X.lineWidth = 3; X.beginPath(); X.arc(s * 116, 10, 12, s > 0 ? -1.2 : 1.9, s > 0 ? 1.2 : 4.3); X.stroke(); });
+  // yuz
+  ell(0, 0, 114, 126); ink(rg(-40, -50, 10, 150, [[0, '#ffdcb8'], [.65, '#f0bf92'], [1, '#d99a6e']]), 5.5);
+  // peshona ajinlari
+  X.strokeStyle = 'rgba(170,100,60,.45)'; X.lineWidth = 3.5;
+  for (let k = 0; k < 3; k++) { X.beginPath(); X.arc(0, -40 + k * 13 + P.brow * 6, 60 - k * 8, Math.PI * 1.25, Math.PI * 1.75); X.stroke(); }
+  // ko'zlar
+  const bl = Math.max(blink(t, 1), P.happyEyes);
+  const wide = 1 + P.wide * .35;
+  const lx = P.lookX * 9, ly = P.lookY * 8;
+  [-1, 1].forEach((s) => {
+    const ex = s * 46, ey = -20;
+    const closed = s > 0 ? Math.max(bl, P.wink) : bl;
+    if (closed > .85) {   // yopiq ko'z: kulgan "^" shakl
+      X.strokeStyle = INK; X.lineWidth = 6; X.lineCap = 'round'; X.beginPath(); X.arc(ex, ey + 8, 18, Math.PI * 1.15, Math.PI * 1.85); X.stroke();
+      return;
+    }
+    const lid = clamp(.12 - P.wide * .2 + closed);
+    const lidY = ey - 26 * wide + 52 * wide * lid;
+    ell(ex, ey, 23 * wide, 22 * wide); ink('#ffffff', 4);
+    X.save(); ell(ex, ey, 23 * wide, 22 * wide); X.clip();
+    circle(ex + lx, ey + ly + 2, 14); X.fillStyle = rg(ex + lx, ey + ly, 2, 14, [[0, '#7a5230'], [1, '#3a2312']]); X.fill();
+    X.fillStyle = '#120a05'; circle(ex + lx, ey + ly + 2, 7); X.fill();
+    X.fillStyle = '#fff'; circle(ex + lx + 5, ey + ly - 4, 4.5); X.fill(); circle(ex + lx - 4, ey + ly + 6, 2); X.fill();
+    // ustki qovoq (keksa: biroz osilgan), ko'z yumilishi
+    X.fillStyle = '#efbd90'; X.fillRect(ex - 30, ey - 30 * wide, 60, lidY - (ey - 30 * wide));
+    X.restore();
+    X.strokeStyle = INK; X.lineWidth = 3; X.beginPath(); X.moveTo(ex - 21 * wide, lidY - 1); X.quadraticCurveTo(ex, lidY + 3, ex + 21 * wide, lidY - 1); X.stroke();
+    X.strokeStyle = 'rgba(150,80,50,.5)'; X.lineWidth = 3; X.beginPath(); X.moveTo(ex + s * 30, ey + 4); X.lineTo(ex + s * 40, ey + 12); X.moveTo(ex + s * 30, ey + 12); X.lineTo(ex + s * 38, ey + 22); X.stroke();
+  });
+  // qoshlar (oq, qalin, tutamli)
+  [-1, 1].forEach((s) => {
+    const bx = s * 48, byy = -62 - P.brow * 16 - P.wide * 6;
+    X.save(); X.translate(bx, byy); X.rotate(s * (.1 + P.worry * .3 + P.smile * .04));
+    for (let k = 0; k < 5; k++) { ell(s * (-26 + k * 13), -Math.sin(k / 4 * Math.PI) * 6, 16, 9, s * (k - 2) * .18); ink('#ffffff', 3, 'rgba(120,110,100,.8)'); }
+    for (let k = 0; k < 5; k++) { ell(s * (-26 + k * 13), -Math.sin(k / 4 * Math.PI) * 6, 13, 7, s * (k - 2) * .18); X.fillStyle = '#ffffff'; X.fill(); }
+    X.restore();
+  });
   // yonoqlar
-  X.fillStyle = 'rgba(240,120,100,.35)'; ell(-70, 30, 22, 14); X.fill(); ell(70, 30, 22, 14); X.fill();
-  // ch'og'irma
-  const hatPop = startle * 70;
-  curlyHat(0, -80 - hatPop, 250, 230, t);
+  X.fillStyle = 'rgba(240,110,90,.35)'; ell(-72, 34, 24, 15); X.fill(); ell(72, 34, 24, 15); X.fill();
+  // soqol (qatlamli, yengil chayqaladi)
+  const sway = Math.sin(t * 2.6) * .03 + P.hop * .0006;
+  X.save(); X.rotate(sway);
+  const beard = () => { X.beginPath(); X.moveTo(-112, 4); X.bezierCurveTo(-130, 120, -84, 230, -40, 268); X.quadraticCurveTo(-18, 300 + talk * 16, 0, 318 + talk * 22); X.quadraticCurveTo(18, 300 + talk * 16, 40, 268); X.bezierCurveTo(84, 230, 130, 120, 112, 4); X.bezierCurveTo(70, 86, -70, 86, -112, 4); X.closePath(); };
+  beard(); ink(lg(0, 60, 0, 320, [[0, '#ffffff'], [1, '#dcdcd6']]), 5.5);
+  X.save(); beard(); X.clip();
+  X.strokeStyle = 'rgba(160,160,150,.55)'; X.lineWidth = 3.5;
+  for (let i = -5; i <= 5; i++) { X.beginPath(); X.moveTo(i * 20, 96); X.quadraticCurveTo(i * 24, 190, i * 10, 300); X.stroke(); }
+  X.fillStyle = 'rgba(255,255,255,.7)'; ell(-60, 140, 22, 60, .2); X.fill();
   X.restore();
   X.restore();
-}
-function arm(x, y, side, raise) {
-  // raise = 0: qo'l pastga osilgan; ~2.4: tepaga ko'tarilgan
-  X.save(); X.translate(x, y); X.rotate(-side * (.28 + raise));
-  const stripes = ['#7b2d8b', '#c7372f', '#2f5fb3', '#f0b429'];
-  X.save(); rr(-36, 0, 72, 250, 34); X.clip(); for (let i = 0; i < 7; i++) { X.fillStyle = stripes[i % 4]; X.fillRect(-36 + i * 12, 0, 12, 260); } X.restore();
-  X.fillStyle = '#efc49b'; circle(0, 270, 36); X.fill();
-  X.fillStyle = '#e2ad84'; ell(-side * 22, 258, 12, 22, side * .5); X.fill();
+  // og'iz
+  const open = clamp(talk * 1.1 + P.oMouth * .55 + P.startle * .7);
+  const mw = 32 + P.smile * 8 - P.oMouth * 10, mh = 6 + open * 44, my = 92;
+  X.save(); X.translate(0, my);
+  const mouth = () => { X.beginPath(); X.moveTo(-mw, -P.smile * 8); X.quadraticCurveTo(0, P.smile * 10 - 4, mw, -P.smile * 8); X.quadraticCurveTo(mw * .8, mh, 0, mh + 4); X.quadraticCurveTo(-mw * .8, mh, -mw, -P.smile * 8); X.closePath(); };
+  mouth(); ink('#5e1810', 4.5);
+  X.save(); mouth(); X.clip();
+  X.fillStyle = '#ff8c8c'; ell(0, mh + 2, mw * .6, mh * .45 + 2); X.fill();
+  X.fillStyle = '#fffbe8'; rr(-14, -12, 15, 18, 3); X.fill();   // bitta tishi (kulgili)
+  X.restore();
+  X.restore();
+  // mo'ylov (jingalak uchli)
+  [-1, 1].forEach((s) => {
+    X.beginPath(); X.moveTo(0, 60); X.bezierCurveTo(s * 40, 40, s * 96, 58, s * 104, 96 - talk * 6); X.bezierCurveTo(s * 112, 112, s * 92, 112, s * 86, 98); X.bezierCurveTo(s * 64, 82, s * 30, 84, 0, 80); X.closePath();
+    ink(lg(0, 40, 0, 110, [[0, '#ffffff'], [1, '#e2e2dc']]), 4.5);
+  });
+  // burun
+  X.beginPath(); X.moveTo(-14, -10); X.bezierCurveTo(-40, 30, -44, 58, -10, 60); X.quadraticCurveTo(0, 66, 10, 60); X.bezierCurveTo(44, 58, 40, 30, 14, -10); X.closePath();
+  ink(rg(-12, 26, 4, 46, [[0, '#ffd2ae'], [1, '#dc9a70']]), 4.5);
+  X.fillStyle = 'rgba(255,255,255,.55)'; ell(-12, 30, 9, 7, -.4); X.fill();
+  X.fillStyle = 'rgba(110,40,20,.45)'; ell(-14, 54, 7, 4); X.fill(); ell(14, 54, 7, 4); X.fill();
+  // chog'irma (cho'chiganda sakraydi)
+  const pop = P.hat * 80;
+  X.save(); X.translate(0, -78 - pop); X.rotate(Math.sin(t * 20) * P.hat * .15);
+  curlyHat(238, 205);
   X.restore();
 }
 
-// ---------- dutor (so'riga suyab qo'yilgan)
-function dutor() {
-  X.save(); X.translate(1010, 1580); X.rotate(.18);
-  X.fillStyle = '#8a4b1f'; rr(-10, -520, 20, 470, 8); X.fill();
-  X.fillStyle = '#5e2f10'; rr(-16, -560, 32, 50, 8); X.fill();
-  const g = X.createRadialGradient(-20, -10, 10, 0, 0, 110); g.addColorStop(0, '#d88a45'); g.addColorStop(1, '#8a4b1f');
-  X.fillStyle = g; X.beginPath(); X.moveTo(0, -80); X.bezierCurveTo(95, -40, 95, 120, 0, 130); X.bezierCurveTo(-95, 120, -95, -40, 0, -80); X.fill();
-  X.strokeStyle = '#f1d9a6'; X.lineWidth = 2; X.beginPath(); X.moveTo(-4, -540); X.lineTo(-4, 100); X.moveTo(4, -540); X.lineTo(4, 100); X.stroke();
-  X.restore();
-}
-
-// ---------- qo'zichoq
+// ================= QO'ZICHOQ
 function lamb(t) {
   if (t < T.lamb - .1) return;
-  const k = clamp((t - T.lamb) / 1.0);
-  const x = lerp(1300, 780, eOut(k));
-  const hops = k < 1 ? Math.abs(Math.sin(k * Math.PI * 2)) * 120 : 0;
+  const k = clamp((t - T.lamb) / 1.05);
+  const x = lerp(1330, 785, eOut(k));
+  const ph = k * 3;                          // uchta sakrash
+  const hops = k < 1 ? Math.abs(Math.sin(ph * Math.PI)) * 130 * (1 - k * .4) : 0;
+  const after = t - T.lamb - 1.05;
+  const landSq = k < 1 ? Math.max(0, 1 - Math.abs(Math.sin(ph * Math.PI)) * 6) * .15 : Math.max(0, Math.sin(after * 14) * Math.exp(-after * 6)) * .12;
   const talk = mouthOf('qozi', t);
-  const bounce = k >= 1 ? Math.abs(Math.sin(t * 6)) * talk * 26 : 0;
-  const y = 1730 - hops - bounce;
-  X.save(); X.translate(x, y); X.scale(1.45, 1.45);
-  X.save(); X.translate(0, hops + bounce); X.fillStyle = 'rgba(80,40,10,.22)'; ell(0, 6, 120, 20); X.fill(); X.restore();
+  const l4 = line('l4');
+  const bleat = win(t, l4.t0, l4.t0 + 1.1, .15);
+  const curious = win(t, l4.t0 + 1.2, T.end + 3, .3);
+  const bounce = k >= 1 ? Math.abs(Math.sin(t * 6)) * talk * 22 : 0;
+  const y = 1732 - hops - bounce;
+  X.save(); X.translate(x, 1732); X.fillStyle = 'rgba(70,35,10,.25)'; ell(0, 2, 150 - hops * .3, 24); X.fill(); X.restore();
+  X.save(); X.translate(x, y); X.scale(1.42 * (1 + landSq), 1.42 * (1 - landSq));
   // oyoqlar
-  X.fillStyle = '#3a2a24';
-  [-60, -25, 25, 60].forEach((lx, i) => { rr(lx - 10, -40 + (k < 1 ? Math.sin(t * 20 + i) * 8 : 0), 20, 48, 8); X.fill(); });
-  // jun tana
-  X.fillStyle = '#fbfaf5';
-  for (let i = 0; i < 12; i++) { const a = i / 12 * Math.PI * 2; circle(Math.cos(a) * 85, -110 + Math.sin(a) * 55, 44); X.fill(); }
-  ell(0, -110, 100, 70); X.fill();
-  X.strokeStyle = 'rgba(200,190,170,.6)'; X.lineWidth = 3;
-  for (let i = 0; i < 8; i++) { X.beginPath(); X.arc(-70 + i * 20, -110 + (i % 2) * 20, 12, Math.PI, Math.PI * 2); X.stroke(); }
-  // bosh
-  X.save(); X.translate(-95, -175); X.rotate(-.12 + talk * .1);
-  X.fillStyle = '#3a2a24';
-  ell(-55, -20, 34, 16, -.5); X.fill(); ell(55, -20, 34, 16, .5); X.fill();   // quloqlar
-  X.fillStyle = '#ffb3c1'; ell(-55, -20, 20, 8, -.5); X.fill(); ell(55, -20, 20, 8, .5); X.fill();
-  X.fillStyle = '#4a3730'; ell(0, 10, 56, 66); X.fill();
-  X.fillStyle = '#fbfaf5'; for (let i = 0; i < 5; i++) { circle(-36 + i * 18, -52, 18); X.fill(); }
-  const bl = blink(t, 5);
-  [-22, 22].forEach((ex) => { X.fillStyle = '#fff'; ell(ex, 0, 16, 18 * (1 - bl)); X.fill(); X.fillStyle = '#111'; ell(ex - 3, 3, 9, 11 * (1 - bl)); X.fill(); X.fillStyle = '#fff'; circle(ex - 6, -2, 3.5); X.fill(); });
-  X.fillStyle = '#ff9fb2'; ell(-34, 30, 10, 6); X.fill(); ell(34, 30, 10, 6); X.fill();
-  X.fillStyle = '#2a1a16'; ell(0, 46, 14 + talk * 4, 4 + talk * 16); X.fill();
+  [-62, -28, 26, 60].forEach((lx, i) => {
+    const sw = k < 1 ? Math.sin(t * 22 + i * 1.7) * 10 : 0;
+    rr(lx - 11 + sw * .3, -48, 22, 50, 9); ink('#4a3530', 3.5);
+    rr(lx - 13 + sw * .3, -8, 26, 12, 5); ink('#221410', 3);
+  });
+  // jun tana (yumaloq bo'laklar birlashmasi)
+  const puffs = [];
+  for (let i = 0; i < 14; i++) { const a = i / 14 * Math.PI * 2; puffs.push([Math.cos(a) * 88, -118 + Math.sin(a) * 56, 40 + 6 * hash(i + 2)]); }
+  const body = () => { X.beginPath(); puffs.forEach(([px, py, r]) => { X.moveTo(px + r, py); X.arc(px, py, r, 0, Math.PI * 2); }); X.moveTo(100, -118); X.ellipse(0, -118, 100, 66, 0, 0, Math.PI * 2); };
+  body(); X.lineWidth = 9; X.strokeStyle = INK; X.stroke(); X.fillStyle = '#fbf8f0'; X.fill();
+  X.save(); body(); X.clip();
+  X.fillStyle = rg(-40, -170, 10, 190, [[0, 'rgba(255,255,255,.9)'], [.6, 'rgba(255,255,255,0)'], [1, 'rgba(180,165,140,.55)']]); X.fillRect(-160, -220, 320, 220);
+  for (let i = 0; i < 30; i++) { const px = -110 + hash(i + 70) * 220, py = -170 + hash(i + 90) * 110; X.strokeStyle = 'rgba(190,175,150,.55)'; X.lineWidth = 3; X.beginPath(); X.arc(px, py, 10, Math.PI * 1.1, Math.PI * 1.9); X.stroke(); }
   X.restore();
   // dum
-  X.fillStyle = '#fbfaf5'; circle(100, -140 + Math.sin(t * 12) * 6, 22); X.fill();
+  circle(104, -150 + Math.sin(t * 14) * 7, 22); ink('#fbf8f0', 4);
+  // bosh
+  X.save(); X.translate(-98, -178); X.rotate(-.1 + talk * .08 - bleat * .28 + curious * .22);
+  const flop = Math.sin(t * 9) * .12 + hops * .002;
+  [-1, 1].forEach((s) => { X.save(); X.translate(s * 50, -18); X.rotate(s * (.55 + flop) + (s > 0 ? curious * .3 : 0)); ell(s * 26, 0, 36, 15); ink('#4a3530', 4); ell(s * 26, 1, 22, 7); X.fillStyle = '#ffb3c1'; X.fill(); X.restore(); });
+  ell(0, 10, 60, 68); ink(rg(-18, -12, 6, 76, [[0, '#6b5048'], [1, '#3e2c26']]), 5);
+  ell(0, 42, 38, 28); X.fillStyle = '#7d6058'; X.fill();
+  // boshidagi jun popugi va qizil bantik
+  for (let i = 0; i < 5; i++) { circle(-34 + i * 17, -54 + Math.abs(i - 2) * 4, 19); ink('#fbf8f0', 3.5); }
+  for (let i = 0; i < 5; i++) { circle(-34 + i * 17, -54 + Math.abs(i - 2) * 4, 16); X.fillStyle = '#fbf8f0'; X.fill(); }
+  X.save(); X.translate(36, -62); ell(-12, 0, 13, 9, .3); ink('#e8456b', 3); ell(12, 0, 13, 9, -.3); ink('#e8456b', 3); circle(0, 0, 6); ink('#ff7d98', 3); X.restore();
+  // ko'zlar (katta, yaltiroq)
+  const bl = blink(t, 5);
+  [-1, 1].forEach((s) => {
+    const ex = s * 24, ey = 2;
+    ell(ex, ey, 18, 21 * (1 - bl) + .5); ink('#ffffff', 3.5);
+    if (bl < .8) {
+      X.fillStyle = '#1a0e0a'; ell(ex - 3 - bleat * 2, ey + 3 - bleat * 4, 11, 13 * (1 - bl)); X.fill();
+      X.fillStyle = '#fff'; circle(ex - 7, ey - 3, 4.5); X.fill(); circle(ex + 2, ey + 9, 2); X.fill();
+    }
+    X.strokeStyle = INK; X.lineWidth = 3; for (let q = 0; q < 3; q++) { X.beginPath(); X.moveTo(ex + s * (8 + q * 6), ey - 19 + q * 2); X.lineTo(ex + s * (12 + q * 8), ey - 27 + q * 2); X.stroke(); }
+  });
+  X.fillStyle = 'rgba(255,140,160,.65)'; ell(-38, 30, 11, 7); X.fill(); ell(38, 30, 11, 7); X.fill();
+  X.fillStyle = '#2a1a16'; ell(-8, 30, 4, 3); X.fill(); ell(8, 30, 4, 3); X.fill();
+  // og'iz
+  const mo = 3 + talk * 22 + bleat * 6;
+  ell(0, 50 + mo * .3, 12 + talk * 5, mo); ink('#5a1a22', 3);
+  X.fillStyle = '#ff8fa3'; ell(0, 50 + mo * .9, 8, mo * .35); X.fill();
   X.restore();
+  X.restore();
+  // "Ma-a-a!" tovush to'lqinlari
+  if (bleat > 0) { X.save(); X.globalAlpha = bleat; X.strokeStyle = '#ffffff'; X.lineWidth = 6; X.lineCap = 'round'; for (let i = 0; i < 3; i++) { const r = 30 + ((t * 2.2 + i / 3) % 1) * 70; X.beginPath(); X.arc(x - 200, y - 300, r, Math.PI * .95, Math.PI * 1.35); X.stroke(); } X.restore(); }
 }
 
-// ---------- yozuvlar
+// ================= OLD PLAN: uzum barglari (kamera oldida, xira)
+function vineLeaf(x, y, s, rot, c) {
+  X.save(); X.translate(x, y); X.rotate(rot); X.scale(s, s);
+  X.beginPath(); X.moveTo(0, 0);
+  for (let i = 0; i <= 10; i++) { const a = -Math.PI / 2 + (i / 10 - .5) * 3.6, r = i % 2 ? 40 : 60; X.lineTo(Math.cos(a) * r, Math.sin(a) * r - 50); }
+  X.closePath(); X.fillStyle = c; X.fill(); X.restore();
+}
+function foreground(t) {
+  view(1.22);
+  X.filter = 'blur(5px)';
+  const sw = Math.sin(t * 1.1) * .05;
+  [[-40, 40, 2.2, 2.6], [90, -30, 2.0, 3.0], [-10, 210, 1.7, 2.2], [1120, 30, 2.3, -2.5], [990, -40, 1.9, -3.1], [1100, 220, 1.6, -2.0]].forEach(([x, y, s, r], i) => {
+    vineLeaf(x, y, s, r + sw * (i % 2 ? 1 : -1), i % 2 ? 'rgba(52,110,48,.95)' : 'rgba(78,140,60,.95)');
+  });
+  X.fillStyle = 'rgba(70,40,90,.9)'; [[140, 150], [960, 170]].forEach(([gx, gy]) => { for (let r = 0; r < 4; r++) for (let c = 0; c <= 3 - r; c++) { circle(gx - (3 - r) * 13 + c * 26, gy + r * 24 + Math.sin(t * 1.1) * 4, 14); X.fill(); } });
+  X.filter = 'none';
+}
+function dust(t) {   // nurda suzib yurgan zarrachalar
+  view(1.05);
+  for (let i = 0; i < 26; i++) {
+    const x = (hash(i) * 1200 + t * (8 + hash(i + 1) * 14)) % 1200 - 60, y = 300 + hash(i + 2) * 1400 + Math.sin(t * .8 + i) * 30;
+    const a = .25 + .25 * Math.sin(t * 2 + i * 3);
+    X.fillStyle = `rgba(255,246,210,${a})`; circle(x, y, 2 + hash(i + 3) * 3); X.fill();
+  }
+}
+
+// ================= YOZUVLAR (ekran ustida)
 function caption(t) {
   const l = TL.lines.find((l) => t >= l.t0 - .05 && t <= l.t1 + .35);
   if (!l) return;
   const a = win(t, l.t0 - .05, l.t1 + .35, .15);
+  // karaoke: so'zlar ovozga qarab birin-ketin yonadi
+  const m = TL.mouth[l.who], i0 = Math.floor(l.t0 * 30), i1 = Math.ceil(l.t1 * 30);
+  let tot = 0, cur = 0; for (let i = i0; i < i1; i++) { const v = m[i] || 0; tot += v; if (i < t * 30) cur += v; }
+  const prog = tot ? cur / tot : 0;
   X.save(); X.globalAlpha = a;
-  X.font = '800 58px Baloo'; X.textAlign = 'center'; X.textBaseline = 'middle';
-  const words = l.text.split(' '); const rows = []; let cur = '';
-  words.forEach((w) => { const s = cur ? cur + ' ' + w : w; if (X.measureText(s).width > 900) { rows.push(cur); cur = w; } else cur = s; }); rows.push(cur);
-  const shown = rows.length > 2 ? (t < (l.t0 + l.t1) / 2 ? rows.slice(0, 2) : rows.slice(2)) : rows;
-  const y0 = 1820 - (shown.length - 1) * 70;
-  X.fillStyle = 'rgba(20,12,5,.62)'; rr(60, y0 - 52, W - 120, shown.length * 70 + 34, 26); X.fill();
-  const col = l.who === 'qozi' ? '#ffd6e0' : '#fff3c4';
-  shown.forEach((r, i) => { X.fillStyle = col; X.fillText(r, W / 2, y0 + i * 70); });
+  X.font = '800 60px Baloo'; X.textAlign = 'left'; X.textBaseline = 'middle';
+  const words = l.text.split(' '); const rows = []; let row = [];
+  words.forEach((w) => { const s = [...row, w].join(' '); if (X.measureText(s).width > 880 && row.length) { rows.push(row); row = [w]; } else row.push(w); }); rows.push(row);
+  const totalChars = l.text.length; let acc = 0;
+  const rowsInfo = rows.map((r) => r.map((w) => { const s = acc / totalChars; acc += w.length + 1; return [w, s]; }));
+  let start = 0;
+  if (rowsInfo.length > 2) { const firstOfRow3 = rowsInfo[2][0][1]; if (prog >= firstOfRow3 - .01) start = 2; }
+  const shown = rowsInfo.slice(start, start + 2);
+  const y0 = 1800 - (shown.length - 1) * 74;
+  rr(50, y0 - 56, W - 100, shown.length * 74 + 38, 30); ink('rgba(25,14,6,.66)', 4, l.who === 'qozi' ? 'rgba(255,170,200,.8)' : 'rgba(255,210,90,.8)');
+  shown.forEach((r, ri) => {
+    const width = X.measureText(r.map((q) => q[0]).join(' ')).width; let xx = W / 2 - width / 2;
+    r.forEach(([w, s]) => {
+      const on = prog >= s - .01;
+      X.fillStyle = on ? (l.who === 'qozi' ? '#ffc2d4' : '#ffe066') : 'rgba(255,255,255,.92)';
+      X.fillText(w, xx, y0 + ri * 74); xx += X.measureText(w + ' ').width;
+    });
+  });
   X.restore();
 }
-function nameTag(t, who, x, y, t0, t1) {
+function nameTag(t, who, x, y, t0, t1, col) {   // dunyo koordinatasida (qahramon ustida)
   const a = win(t, t0, t1, .3); if (a <= 0) return;
-  X.save(); X.globalAlpha = a; X.translate(x, y); X.scale(.85 + .15 * eBack(clamp((t - t0) / .4)), .85 + .15 * eBack(clamp((t - t0) / .4)));
-  X.font = '800 54px Baloo'; X.textAlign = 'center'; X.textBaseline = 'middle';
-  const w = X.measureText(who).width + 60;
-  X.fillStyle = '#0d6e86'; rr(-w / 2, -40, w, 80, 40); X.fill(); X.strokeStyle = '#ffc21a'; X.lineWidth = 6; X.stroke();
-  X.fillStyle = '#fff'; X.fillText(who, 0, 4); X.restore();
+  const s = .7 + .3 * eBack(clamp((t - t0) / .45));
+  X.save(); X.globalAlpha = a; X.translate(x, y); X.scale(s, s);
+  X.font = '800 50px Baloo'; X.textAlign = 'center'; X.textBaseline = 'middle';
+  const w = X.measureText(who).width + 64;
+  X.beginPath(); X.roundRect(-w / 2, -40, w, 78, 39); X.moveTo(-16, 36); X.lineTo(0, 60); X.lineTo(16, 36);
+  ink(col, 6, '#ffffff');
+  X.fillStyle = '#fff'; X.fillText(who, 0, 2); X.restore();
 }
 function titleCard(t) {
-  const l3 = line('l3'); const a = win(t, l3.t0 + .2, T.lamb + 1.2, .35); if (a <= 0) return;
-  X.save(); X.globalAlpha = a;
-  X.translate(W / 2, 150); const s = .8 + .2 * eBack(clamp((t - l3.t0 - .2) / .5)); X.scale(s, s);
-  X.fillStyle = 'rgba(255,255,255,.92)'; rr(-430, -70, 860, 140, 40); X.fill();
-  X.strokeStyle = '#0d6e86'; X.lineWidth = 8; X.stroke();
-  X.font = '800 64px Baloo'; X.textAlign = 'center'; X.textBaseline = 'middle';
-  X.fillStyle = '#0d6e86'; X.fillText('Adabiy til', -215, 4);
-  X.fillStyle = '#ff8a00'; X.fillText('➜', 0, 0);
-  X.fillStyle = '#c7372f'; X.fillText('Xorazmça', 210, 4);
+  const a = win(t, L3.p1a + .1, T.lamb + 1.0, .35); if (a <= 0) return;
+  const u = t - L3.p1a - .1;
+  X.save(); X.globalAlpha = a; X.translate(W / 2, 168);
+  const s = .85 + .15 * eBack(clamp(u / .5)); X.scale(s, s);
+  rr(-450, -78, 900, 156, 46); ink('rgba(255,252,242,.96)', 9, '#0d6e86');
+  X.save(); rr(-450, -78, 900, 156, 46); X.clip(); X.fillStyle = '#1fa3b6'; for (let i = 0; i < 24; i++) { star(-440 + i * 38, -70, 8, .5); X.fill(); star(-440 + i * 38, 70, 8, .5); X.fill(); } X.restore();
+  X.font = '800 66px Baloo'; X.textAlign = 'center'; X.textBaseline = 'middle';
+  const k1 = eBack(clamp(u / .4)), k2 = eBack(clamp((u - .35) / .35)), k3 = eBack(clamp((u - .6) / .4));
+  X.save(); X.translate(-215 - (1 - k1) * 80, 6); X.globalAlpha *= clamp(k1); X.fillStyle = '#0d6e86'; X.fillText('Adabiy til', 0, 0); X.restore();
+  X.save(); X.scale(Math.max(.01, k2), Math.max(.01, k2)); X.fillStyle = '#ff8a00'; X.fillText('➜', Math.sin(t * 6) * 6, 0); X.restore();
+  X.save(); X.translate(215 + (1 - k3) * 80, 6); X.globalAlpha *= clamp(k3); X.fillStyle = '#c7372f'; X.fillText('Xorazmça', 0, 0); X.restore();
   X.restore();
 }
 function brand(t) {
-  const l3 = line('l3'); X.save(); X.globalAlpha = 1 - win(t, l3.t0 + .2, T.lamb + 1.2, .35); X.font = '800 52px Baloo'; X.textAlign = 'left'; X.textBaseline = 'middle';
-  X.fillStyle = 'rgba(13,110,134,.85)'; rr(36, 40, 330, 76, 38); X.fill();
-  X.fillStyle = '#ffe066'; X.fillText('BAXŞI OTA', 70, 80); X.restore();
+  const a = 1 - win(t, L3.p1a + .1, T.lamb + 1.0, .35); if (a <= 0) return;
+  X.save(); X.globalAlpha = a;
+  rr(34, 40, 340, 82, 41); ink('rgba(13,110,134,.9)', 5, '#ffe066');
+  X.font = '800 50px Baloo'; X.textAlign = 'left'; X.textBaseline = 'middle';
+  X.fillStyle = '#ffe066'; X.fillText('BAXŞI OTA', 74, 83); X.restore();
 }
 function ending(t) {
-  const a = clamp((t - T.end) / .5); if (a <= 0) return;
-  X.save(); X.globalAlpha = a; X.translate(W / 2, 800); const s = eBack(clamp((t - T.end) / .6)); X.scale(s, s);
-  X.font = '800 110px Baloo'; X.textAlign = 'center'; X.textBaseline = 'middle'; X.lineJoin = 'round';
-  X.lineWidth = 22; X.strokeStyle = '#0d6e86'; X.strokeText('Davomi bor...', 0, 0);
-  X.fillStyle = '#ffe066'; X.fillText('Davomi bor...', 0, 0); X.restore();
+  const a = clamp((t - T.end) / .4); if (a <= 0) return;
+  X.save(); X.globalAlpha = a; X.translate(W / 2, 200 + Math.sin(t * 3) * 8); const s = Math.max(.01, eBack(clamp((t - T.end) / .6))); X.scale(s, s); X.rotate(-.04);
+  X.font = '800 120px Baloo'; X.textAlign = 'center'; X.textBaseline = 'middle'; X.lineJoin = 'round';
+  X.lineWidth = 34; X.strokeStyle = '#ffffff'; X.strokeText('Davomi bor...', 0, 0);
+  X.lineWidth = 20; X.strokeStyle = '#0d6e86'; X.strokeText('Davomi bor...', 0, 0);
+  X.fillStyle = lg(0, -60, 0, 60, [[0, '#fff3a0'], [1, '#ffb21a']]); X.fillText('Davomi bor...', 0, 0); X.restore();
+}
+function grade() {   // iliq rang, chetlari biroz qorong'i
+  X.setTransform(1, 0, 0, 1, 0, 0);
+  X.save(); X.globalCompositeOperation = 'soft-light'; X.fillStyle = lg(0, 0, W, H, [[0, 'rgba(255,200,120,.35)'], [1, 'rgba(120,80,160,.25)']]); X.fillRect(0, 0, W, H); X.restore();
+  X.fillStyle = rg(W / 2, H * .48, H * .32, H * .78, [[0, 'rgba(0,0,0,0)'], [1, 'rgba(30,10,0,.38)']]); X.fillRect(0, 0, W, H);
 }
 
 // ---------- kadr
 window.render = (t) => {
-  X.setTransform(1, 0, 0, 1, 0, 0);
-  // yorilishda kamera silkinishi
-  const sh = t > T.crack && t < T.crack + .5 ? (1 - (t - T.crack) / .5) * 14 : (t > T.land && t < T.land + .4 ? (1 - (t - T.land) / .4) * 18 : 0);
-  X.translate(Math.sin(t * 90) * sh, Math.cos(t * 77) * sh);
-  // boshida biroz yaqinlashish
-  const z = 1 + .06 * (1 - eOut(t / 2.5));
-  X.translate(W / 2, H / 2); X.scale(z, z); X.translate(-W / 2, -H / 2);
-  sky(t); khiva(t); rays(t); courtyard(); sori(); dutor();
+  X = MAIN; X.setTransform(1, 0, 0, 1, 0, 0);
+  camera(t);
+  skyLayer(t);
+  view(.5); put(FAR, dof(.5));
+  view(.75); put(MID, dof(.75));
+  view(1);
+  rays(t);
+  put(GROUND);
+  smoke(t);
+  // orqadagi tovuq (keyingi sahnaga ishora): don cho'qiydi
+  if (t < T.end) hen(905, 1292, .5, t, 0, -1);
   melon(t);
+  crackFX(t);
+  // oxirida tovuq yugurib o'tadi
+  if (t > T.end) {
+    const u = (t - T.end - .05) / 1.25;
+    if (u > 0 && u < 1) {
+      const hx = lerp(1250, -200, u);
+      for (let i = 0; i < 4; i++) { X.fillStyle = `rgba(230,200,150,${.5 - i * .1})`; circle(hx + 80 + i * 40, 1462, 18 + i * 8); X.fill(); }
+      hen(hx, 1470 - Math.abs(Math.sin(u * 30)) * 14, 1.05, t, 1, -1);
+    }
+  }
   ota(t);
   lamb(t);
   letterO(t);
-  X.setTransform(1, 0, 0, 1, 0, 0);
+  sharaq(t);
+  
+  nameTag(t, 'Qözičoq', 650, 1380, T.lamb + .8, line('l4').t1 + .3, '#d94f7a');
+  dust(t);
+  foreground(t);
+  grade();
   titleCard(t);
-  nameTag(t, 'Baxşi ota', 255, 730, line('l3').t0 + 3.2, line('l3').t1 + .4);
-  nameTag(t, 'Qözičoq', 700, 1330, T.lamb + .8, line('l4').t1 + .3);
+  nameTag(t, 'Baxşi ota', W / 2, 1560, L3.p2a - .1, L3.p3b, '#0d6e86');
   caption(t);
   brand(t);
   ending(t);
-  // boshlanishda qora pardadan ochilish
-  if (t < .4) { X.fillStyle = `rgba(0,0,0,${1 - t / .4})`; X.fillRect(0, 0, W, H); }
+  if (t < .45) { X.fillStyle = `rgba(0,0,0,${1 - t / .45})`; X.fillRect(0, 0, W, H); }
 };
 
 window.ready = async () => {
   await Promise.all(['ŞARAQ! Ö Baxşi ota Qözičoq Xorazmça ➜ Davomi bor...'].map((s) => document.fonts.load('800 100px Baloo', s)));
   TL = await fetch('build/s1.json').then((r) => r.json());
   T = TL.T; window.DURATION = TL.duration;
+  const l3 = line('l3');
+  // uzun gapning uch bo'lagi (ovozdagi pauzalar bo'yicha)
+  L3 = { p1a: l3.t0, p1b: l3.t0 + 4.3, p2a: l3.t0 + 4.5, p2b: l3.t0 + 5.7, p3a: l3.t0 + 6.0, p3b: l3.t1 };
+  KEYS = camKeys();
+  CLOUDS = [makeCloud(1, 420), makeCloud(5, 340), makeCloud(9, 300)];
+  bakeFar(); bakeMid(); bakeGround(); bakeMelon();
+  const lc = document.createElement('canvas'); lc.width = lc.height = 640; LET = { c: lc, g: lc.getContext('2d') };
   window.render(0);
 };
 </script>
