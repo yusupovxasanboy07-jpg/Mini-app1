@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html, body { margin: 0; background: #000; overflow: hidden; } canvas { display: block; }</style>
+</head><body>
+<canvas id="c"></canvas>
+<script>
+// "Baxt" — 3D multfilm uslubidagi rasmlardan (img/k1..k4, SSD-1B bilan yasalgan) qisqa video, so'zsiz.
+// k1: oila mashinada kuladi (quyosh botishi)  k2: ota yaqindan, baxtli
+// ota ko'zini yumadi -> qorong'i -> ochadi:   k3: ota yaqindan, xafa (tun, yomg'ir)  k4: ota yolg'iz, mashina pulga to'la
+const W = 1080, H = 1920;
+window.SIZE = [W, H];
+const cv = document.getElementById('c'); cv.width = W; cv.height = H;
+const X = cv.getContext('2d');
+const T = { cut1: 4.0, shut: 6.0, dark: 6.6, open: 7.1, cut2: 10.1, out: 14.2, end: 15.5 };
+window.DURATION = T.end;
+const IMG = {};
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const eInOut = (k) => { k = clamp(k); return k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
+const eOut = (k) => 1 - Math.pow(1 - clamp(k), 3);
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+// rasmni kadrga chizish: s = kattalashtirish, (fx, fy) = markaz nuqtasi (0..1), blur
+function shot(img, s, fx, fy, alpha = 1, blur = 0) {
+  if (alpha <= 0) return;
+  const base = Math.max(W / img.width, H / img.height) * s;
+  const w = img.width * base, h = img.height * base;
+  let x = W / 2 - fx * w, y = H / 2 - fy * h;
+  x = clamp(x, W - w, 0); y = clamp(y, H - h, 0);
+  X.save(); X.globalAlpha = alpha; if (blur > .3) X.filter = `blur(${blur.toFixed(1)}px)`;
+  X.drawImage(img, x, y, w, h); X.restore();
+}
+function sway(t) { return [Math.sin(t * 1.3) * .004 + Math.sin(t * 7.7) * .0012, Math.cos(t * 1.1) * .003 + Math.sin(t * 9.1) * .0012]; }   // mashina silkinishi
+
+function warmLight(t) {   // quyosh nuri: yumshoq yaltirash, o'tib ketayotgan daraxt soyalari
+  X.save(); X.globalCompositeOperation = 'screen';
+  const a = .22 + .08 * Math.sin(t * 2.1) + .05 * Math.sin(t * 5.3);
+  const g = X.createRadialGradient(W * .85, H * .12, 20, W * .85, H * .12, H * .7);
+  g.addColorStop(0, `rgba(255,190,120,${a})`); g.addColorStop(1, 'rgba(255,160,90,0)');
+  X.fillStyle = g; X.fillRect(0, 0, W, H);
+  // linza yaltirashi
+  for (let i = 1; i <= 4; i++) { const k = i / 5; const x = lerp(W * .85, W * .2, k), y = lerp(H * .12, H * .75, k); X.fillStyle = `rgba(255,220,170,${.06 + .02 * Math.sin(t * 3 + i)})`; X.beginPath(); X.arc(x, y, 30 + i * 22, 0, Math.PI * 2); X.fill(); }
+  X.restore();
+  X.save(); X.globalCompositeOperation = 'multiply';
+  for (let i = 0; i < 3; i++) {
+    const p = ((t * .55 + i / 3) % 1) * 2.6 - .8;
+    const g2 = X.createLinearGradient(p * W - 300, 0, p * W + 300, H * .4);
+    g2.addColorStop(0, 'rgba(255,255,255,1)'); g2.addColorStop(.5, 'rgba(190,160,150,1)'); g2.addColorStop(1, 'rgba(255,255,255,1)');
+    X.globalAlpha = .18; X.fillStyle = g2; X.fillRect(0, 0, W, H);
+  }
+  X.restore();
+}
+function rainFX(t, strength = 1) {
+  X.save();
+  // tushayotgan yomg'ir
+  X.strokeStyle = `rgba(200,215,235,${.32 * strength})`; X.lineWidth = 2;
+  for (let i = 0; i < 140; i++) {
+    const sp = 1900 + hash(i) * 900, x = (hash(i + 1) * 1300 + t * 200) % 1300 - 110, y = ((hash(i + 2) * 2300 + t * sp) % 2300) - 180;
+    X.beginPath(); X.moveTo(x, y); X.lineTo(x - 9, y + 52); X.stroke();
+  }
+  // oynadagi tomchilar (pastga sirg'aladi)
+  for (let i = 0; i < 70; i++) {
+    const x = hash(i + 30) * W, sp = 20 + hash(i + 31) * 90, y = ((hash(i + 32) * H + t * sp) % (H + 60)) - 30, r = 4 + hash(i + 33) * 9;
+    const g = X.createRadialGradient(x - r * .3, y - r * .3, 1, x, y, r);
+    g.addColorStop(0, `rgba(255,255,255,${.55 * strength})`); g.addColorStop(.6, `rgba(180,200,230,${.18 * strength})`); g.addColorStop(1, 'rgba(120,140,170,0)');
+    X.fillStyle = g; X.beginPath(); X.ellipse(x, y, r * .8, r, 0, 0, Math.PI * 2); X.fill();
+  }
+  X.restore();
+  // o'tib ketayotgan ko'cha chiroqlari (ko'k-sariq yaltirash)
+  X.save(); X.globalCompositeOperation = 'screen';
+  const p = ((t * .42) % 1);
+  const g = X.createRadialGradient(lerp(-200, W + 200, p), H * .35, 10, lerp(-200, W + 200, p), H * .35, 600);
+  g.addColorStop(0, `rgba(255,200,140,${.16 * strength * Math.sin(p * Math.PI)})`); g.addColorStop(1, 'rgba(255,200,140,0)');
+  X.fillStyle = g; X.fillRect(0, 0, W, H); X.restore();
+}
+function lightning(t, at) {
+  const u = t - at; if (u < 0 || u > .5) return;
+  const a = (u < .06 ? 1 : u < .12 ? .2 : u < .18 ? .8 : Math.max(0, .8 - (u - .18) * 3)) * .45;
+  X.save(); X.globalCompositeOperation = 'screen'; X.fillStyle = `rgba(210,225,255,${a})`; X.fillRect(0, 0, W, H); X.restore();
+}
+function eyelids(t) {
+  let k = 0;
+  if (t > T.shut && t < T.dark) k = eInOut((t - T.shut) / (T.dark - T.shut));
+  else if (t >= T.dark && t < T.open) k = 1;
+  else if (t >= T.open && t < T.open + .7) { const u = (t - T.open) / .7; k = 1 - eOut(u) * (u < .35 ? .55 : 1); }   // yarim ochilib, keyin to'liq
+  if (k <= 0) return;
+  const h = (H / 2 + 60) * k;
+  X.fillStyle = '#000';
+  X.beginPath(); X.moveTo(0, 0); X.lineTo(W, 0); X.lineTo(W, h - 80); X.quadraticCurveTo(W / 2, h + 90, 0, h - 80); X.closePath(); X.fill();
+  X.beginPath(); X.moveTo(0, H); X.lineTo(W, H); X.lineTo(W, H - h + 80); X.quadraticCurveTo(W / 2, H - h - 90, 0, H - h + 80); X.closePath(); X.fill();
+}
+function grade(t, sadK) {
+  X.save();
+  if (sadK > 0) { X.globalCompositeOperation = 'multiply'; X.fillStyle = `rgba(150,170,205,${.45 * sadK})`; X.fillRect(0, 0, W, H); }
+  X.globalCompositeOperation = 'source-over';
+  const g = X.createRadialGradient(W / 2, H * .5, H * .3, W / 2, H * .5, H * .78);
+  g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, `rgba(0,0,0,${.35 + .25 * sadK})`);
+  X.fillStyle = g; X.fillRect(0, 0, W, H);
+  // plyonka donachalari (yengil)
+  X.globalAlpha = .05; for (let i = 0; i < 400; i++) { X.fillStyle = hash(i + Math.floor(t * 30) * 13) > .5 ? '#fff' : '#000'; X.fillRect(hash(i * 3 + Math.floor(t * 30)) * W, hash(i * 7 + Math.floor(t * 30) * 3) * H, 2, 2); }
+  X.restore();
+}
+
+window.render = (t) => {
+  X.setTransform(1, 0, 0, 1, 0, 0); X.globalAlpha = 1; X.filter = 'none';
+  X.fillStyle = '#000'; X.fillRect(0, 0, W, H);
+  const [sx, sy] = sway(t);
+  if (t < T.dark) {
+    // 1) oila (k1) -> 2) ota yaqindan (k2)
+    const a2 = clamp((t - T.cut1) / .45);
+    if (a2 < 1) shot(IMG.k1, lerp(1.0, 1.09, eInOut(t / T.cut1)), .5 + sx, .5 + sy);
+    if (a2 > 0) shot(IMG.k2, lerp(1.0, 1.14, eInOut((t - T.cut1) / (T.dark - T.cut1))), .5 + sx, .42 + sy, a2);
+    warmLight(t);
+    grade(t, 0);
+  } else {
+    // 3) ota xafa (k3) -> 4) yolg'iz, pul (k4)
+    const blur = t < T.open + .9 ? (1 - clamp((t - T.open) / .9)) * 14 : 0;
+    const a4 = clamp((t - T.cut2) / .6);
+    if (a4 < 1) shot(IMG.k3, lerp(1.12, 1.02, eInOut((t - T.open) / (T.cut2 - T.open))), .5 + sx, .42 + sy, 1, blur);
+    if (a4 > 0) shot(IMG.k4, lerp(1.14, 1.0, eInOut((t - T.cut2) / (T.out - T.cut2 + 1))), .5 + sx, .5 + sy, a4);
+    rainFX(t, clamp((t - T.open) / .6));
+    lightning(t, 8.9); lightning(t, 12.2);
+    grade(t, 1);
+  }
+  eyelids(t);
+  if (t < .5) { X.fillStyle = `rgba(0,0,0,${1 - t / .5})`; X.fillRect(0, 0, W, H); }
+  if (t > T.out) { X.fillStyle = `rgba(0,0,0,${clamp((t - T.out) / (T.end - T.out - .2))})`; X.fillRect(0, 0, W, H); }
+};
+window.ready = async () => {
+  await Promise.all(['k1', 'k2', 'k3', 'k4'].map((k) => new Promise((ok, bad) => { const im = new Image(); im.onload = () => { IMG[k] = im; ok(); }; im.onerror = bad; im.src = `img/${k}.jpg`; })));
+  window.render(0);
+};
+</script>
+</body></html>
