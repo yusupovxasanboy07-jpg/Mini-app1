@@ -12,6 +12,18 @@ VOICE = 'uz-UZ-MadinaNeural'
 CA = '/root/.ccr/ca-bundle.crt'
 
 
+# The TTS voice does not know the 2026 letters, so it is fed the old spelling;
+# a letter said on its own is read by its name (Sha, Cha, ...). The screen keeps the new letters.
+import re
+NAMES = {'Ş': 'Sha', 'Ç': 'Cha', 'Ö': "O'", 'Ğ': "G'"}
+OLD = {'Ş': 'Sh', 'ş': 'sh', 'Ç': 'Ch', 'ç': 'ch', 'Ö': "O'", 'ö': "o'", 'Ğ': "G'", 'ğ': "g'"}
+
+
+def spoken(text):
+    text = re.sub(r"(?<![\w'])([ŞÇÖĞ])(?![\w'])", lambda m: NAMES[m.group(1)], text)
+    return ''.join(OLD.get(c, c) for c in text)
+
+
 def tts_lines(lines, out):
     if os.path.exists(CA):  # the session proxy re-signs TLS
         import certifi
@@ -21,11 +33,13 @@ def tts_lines(lines, out):
     async def run():
         for ln in lines:
             p = os.path.join(out, ln['id'] + '.mp3')
-            key = f"{ln['text']}|{ln.get('pitch', 25)}|{ln.get('rate', -8)}"
+            say = ln.get('say') or spoken(ln['text'])
+            key = f"{say}|{ln.get('pitch', 25)}|{ln.get('rate', -8)}"
             kp = p + '.key'
             if os.path.exists(p) and os.path.exists(kp) and open(kp).read() == key:
                 continue
-            await edge_tts.Communicate(ln['text'], VOICE, rate=f"{ln.get('rate', -8):+d}%",
+            print('  tts:', say)
+            await edge_tts.Communicate(say, VOICE, rate=f"{ln.get('rate', -8):+d}%",
                                        pitch=f"{ln.get('pitch', 25):+d}Hz").save(p)
             open(kp, 'w').write(key)
     asyncio.run(run())

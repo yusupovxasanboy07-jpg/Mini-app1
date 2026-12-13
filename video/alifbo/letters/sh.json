@@ -18,7 +18,7 @@
     { "id": "l5",    "scene": "letter", "text": "Barakalla!", "pitch": 34, "rate": -4, "gap": 0.6 },
     { "id": "w1a",   "scene": "w0",     "text": "Qara-çi, bu kim ekan?", "pitch": 30, "rate": -8, "gap": 1.1 },
     { "id": "w1b",   "scene": "w0",     "text": "Bu — şer!", "pitch": 28, "rate": -10, "gap": 0.4 },
-    { "id": "w1c",   "scene": "w0",     "text": "Şer qanday öqiradi?", "pitch": 30, "rate": -6, "gap": 0.5 },
+    { "id": "w1c",   "scene": "w0",     "text": "Şer qanday ökiradi?", "pitch": 30, "rate": -6, "gap": 0.5 },
     { "id": "w1d",   "scene": "w0",     "text": "R-r-r-r!", "pitch": 10, "rate": -15, "gap": 0.7, "fx": "roar" },
     { "id": "w1e",   "scene": "w0",     "text": "Şer — Ş harfi bilan boşlanadi!", "pitch": 26, "rate": -8, "gap": 0.6 },
     { "id": "w2a",   "scene": "w1",     "text": "Endi mana bu nima?", "pitch": 30, "rate": -6, "gap": 1.1 },
