@@ -2,6 +2,8 @@
 // Usage: node video/render.cjs video/promo1 out.mp4 [fps] [--audio song.mp3 [--audio-start 6]]
 //        node video/render.cjs video/promo1 --preview [--at 1,5.5,9]   (still frames only)
 // Without --audio a silent track is added (music is added later in Instagram/YouTube).
+// --query "fmt=short" opens index.html?fmt=short; --no-fade keeps a finished mix untouched.
+// The page may set window.SIZE = [w, h] (default 1080x1920).
 const { chromium } = require('playwright');
 const { execFileSync } = require('child_process');
 const fs = require('fs'), path = require('path'), http = require('http');
@@ -12,9 +14,10 @@ const fps = Number(/^\d+$/.test(process.argv[4] || '') ? process.argv[4] : 30);
 const opt = (n) => { const i = process.argv.indexOf(n); return i > 0 ? process.argv[i + 1] : undefined; };
 const audio = opt('--audio'), audioStart = Number(opt('--audio-start') || 0);
 const preview = outArg === '--preview';
+const query = opt('--query') ? '?' + opt('--query') : '', noFade = process.argv.includes('--no-fade');
 const frames = path.join(dir, '.frames');
 
-const types = { '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml' };
+const types = { '.html': 'text/html', '.png': 'image/png', '.jpg': 'image/jpeg', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.js': 'text/javascript', '.json': 'application/json', '.wav': 'audio/wav' };
 const server = http.createServer((q, r) => {
   const f = path.join(dir, decodeURIComponent(q.url.split('?')[0]) === '/' ? 'index.html' : decodeURIComponent(q.url.split('?')[0]));
   if (!f.startsWith(dir) || !fs.existsSync(f)) { r.statusCode = 404; return r.end(); }
@@ -25,7 +28,11 @@ const server = http.createServer((q, r) => {
   const url = `http://localhost:${server.address().port}/`;
   const b = await chromium.launch();
   const page = await b.newPage({ viewport: { width: 1080, height: 1920 }, deviceScaleFactor: 1 });
-  await page.goto(url); await page.waitForLoadState('networkidle');
+  await page.goto(url + query); await page.waitForLoadState('networkidle');
+  await page.evaluate(() => document.fonts.ready);
+  const size = await page.evaluate(() => window.SIZE);
+  if (size) await page.setViewportSize({ width: size[0], height: size[1] });
+  if (await page.evaluate(() => typeof window.ready === 'function')) await page.evaluate(() => window.ready());
   await page.evaluate(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))));
   const dur = await page.evaluate(() => window.DURATION);
   fs.rmSync(frames, { recursive: true, force: true }); fs.mkdirSync(frames);
@@ -39,7 +46,7 @@ const server = http.createServer((q, r) => {
   if (preview) return console.log('preview frames in', frames);
   const sound = audio
     ? ['-ss', String(audioStart), '-i', path.resolve(audio), '-t', String(dur),
-       '-af', `afade=t=in:d=1,afade=t=out:st=${Math.max(0, dur - 3)}:d=3`]
+       ...(noFade ? [] : ['-af', `afade=t=in:d=1,afade=t=out:st=${Math.max(0, dur - 3)}:d=3`])]
     : ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo'];
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-framerate', String(fps), '-i', path.join(frames, 'f%05d.jpg'),
     ...sound, '-shortest',

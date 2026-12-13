@@ -84,6 +84,20 @@ Render: `node video/render.cjs video/promo1 /tmp/out.mp4 30` (Playwright + ffmpe
 musiqani egasi Instagram/YouTube ichida qo'shadi). Tezkor ko'rib chiqish: `--preview`. `video/` Vercel'ga yuklanmaydi.
 Egasi faqat animatsion video xohlaydi (kamera yo'q), til — o'zbekcha (yangi alifbo).
 
+### "Yangi alifbo" — YouTube bolalar seriyasi (3–6 yosh)
+
+`video/alifbo/`: har bir harf uchun bitta uzun video (1920x1080) va bitta Shorts (1080x1920), bir xil sahifadan.
+Qahramon — quşça **Bulbuljon**. Ovoz — `uz-UZ-MadinaNeural` (edge-tts, "bolalarbop": pitch ~+25..34Hz, rate ~-4..-14%) —
+egasi tanlagan; ovoz iloji boricha tabiiy chiqishi kerak. Musiqa va effektlar `audio.py` da sintez qilinadi (litsenziya muammosi yo'q).
+Boshqa multfilm qahramonlari (Masha, Cocomelon va h.k.) ishlatilmaydi.
+
+1. `letters/<kalit>.json` — harf, 3 ta so'z (`pic`), aldovchi harflar, ovoz satrlari (`scene`, `gap`), `short` ro'yxati.
+   Yangi so'z rasmi kerak bo'lsa, `index.html` ga chizish funksiyasi qo'shiladi.
+2. `python3 video/alifbo/voice.py <kalit>` → `build/<kalit>/{long,short}.{wav,json}` (proksi TLS uchun `/root/.ccr/ca-bundle.crt` ishlatiladi)
+3. `python3 video/alifbo/audio.py <kalit>` → `build/<kalit>/{long,short}_mix.wav` (ovoz musiqadan ~14 dB baland bo'lishi kerak)
+4. `node video/render.cjs video/alifbo out.mp4 30 --query "k=<kalit>&fmt=long" --audio video/alifbo/build/<kalit>/long_mix.wav --no-fade`
+   (Shorts uchun `fmt=short` va `short_mix.wav`). `build/` git'ga kirmaydi.
+
 ## Mahalliy sinov
 
 `python3 -m http.server` bilan statik fayllarni ochib, `window.Telegram.WebApp` ni soxta obyekt bilan almashtirib, Playwright orqali tekshirish mumkin. Telegramdan tashqarida ariza yuborilmaydi (`errOutside`).
