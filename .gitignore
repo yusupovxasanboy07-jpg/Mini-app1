@@ -3,3 +3,5 @@
 node_modules
 .frames
 video/alifbo/build/
+__pycache__/
+video/*/.frames/
