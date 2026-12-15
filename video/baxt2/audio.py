@@ -1,6 +1,7 @@
 # "Baxt pulda emas" (2 kadrli yotiq video) — ovoz: quvnoq ukulele (1-qism) -> yurak urishi -> g'amgin pianino (2-qism).
 # Ob-havo o'zgarmaydi: yomg'ir va momaqaldiroq yo'q, dvigatel va yo'l shovqini butun video davomida.
-# Usage: python3 video/baxt2/audio.py   ->  video/baxt2/build/mix.wav
+# Usage: python3 video/baxt2/audio.py [--sfx]   ->  video/baxt2/build/mix.wav (--sfx: musiqasiz, faqat effektlar -> sfx.wav;
+#        trend qo'shiq Instagram ichida qo'shilganda shu ishlatiladi)
 # Hamma tovush shu yerda sintez qilinadi (litsenziya muammosi yo'q).
 import os, subprocess, sys
 import numpy as np
@@ -76,11 +77,12 @@ add(sfx, sfx_whoosh(.5), T['shut'] - .3, .18)
 add(sfx, heartbeat(), T['dark'] + .02, .8)
 add(sfx, heartbeat(), T['dark'] + .75, .5)
 
-out = happy * .9 + sadm + sfx
+SFX_ONLY = '--sfx' in sys.argv
+out = sfx if SFX_ONLY else happy * .9 + sadm + sfx
 out[k < .4] *= (k[k < .4] / .4)
 out *= np.clip((T['end'] - k) / 1.2, 0, 1)
 out = out / np.max(np.abs(out)) * .9
 os.makedirs(os.path.join(HERE, 'build'), exist_ok=True)
 raw = os.path.join(HERE, 'build', 'mix_raw.wav'); save(raw, out)
-subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', raw, '-af', 'loudnorm=I=-14:TP=-1.5:LRA=11', '-ar', str(SR), os.path.join(HERE, 'build', 'mix.wav')], check=True)
+subprocess.run(['ffmpeg', '-v', 'error', '-y', '-i', raw, '-af', 'loudnorm=I=' + ('-20' if SFX_ONLY else '-14') + ':TP=-1.5:LRA=11', '-ar', str(SR), os.path.join(HERE, 'build', 'sfx.wav' if SFX_ONLY else 'mix.wav')], check=True)
 print('ok', T['end'])
