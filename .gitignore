@@ -8,3 +8,4 @@ __pycache__/
 video/*/.frames/
 video/oila/build/
 video/baxt/build/
+video/baxt2/build/

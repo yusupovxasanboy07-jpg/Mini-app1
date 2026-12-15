@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<style>html, body { margin: 0; background: #000; overflow: hidden; } canvas { display: block; }</style>
+</head><body>
+<canvas id="c"></canvas>
+<script>
+// "Baxt pulda emas" — 2 kadrli yotiq (16:9) video, so'zsiz. Rasmlar SSD-1B bilan yasalgan.
+// a: er-xotin mashinada baxtiyor (quyosh botishi)  ->  b: xuddi shu kadr, xotin o'rnida pul, er xafa, ko'zida yosh.
+// Ob-havo va yorug'lik o'zgarmaydi; kadrlar oddiy almashadi (sekin erish), so'ng kamera erning yuziga yaqinlashadi.
+const W = 1920, H = 1080;
+window.SIZE = [W, H];
+const cv = document.getElementById('c'); cv.width = W; cv.height = H;
+const X = cv.getContext('2d');
+const T = { fadeIn: .8, mix0: 6.0, mix1: 7.4, push: 7.6, out: 12.2, end: 13.2 };
+window.DURATION = T.end;
+const IMG = {};
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const eInOut = (k) => { k = clamp(k); return k < .5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
+const hash = (n) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
+
+// rasmni kadrga chizish: s = kattalashtirish, (fx, fy) = markaz nuqtasi (0..1)
+function shot(img, s, fx, fy, alpha = 1) {
+  if (alpha <= 0) return;
+  const base = Math.max(W / img.width, H / img.height) * s;
+  const w = img.width * base, h = img.height * base;
+  let x = W / 2 - fx * w, y = H / 2 - fy * h;
+  x = clamp(x, W - w, 0); y = clamp(y, H - h, 0);
+  X.save(); X.globalAlpha = alpha; X.drawImage(img, x, y, w, h); X.restore();
+}
+
+// kamera: 1-qismda juda sekin yaqinlashish, 2-qismda erning yuziga (ko'z yoshi ko'rinsin)
+function cam(t) {
+  const sway = [Math.sin(t * 1.3) * .0025 + Math.sin(t * 6.1) * .0007, Math.cos(t * 1.1) * .002 + Math.sin(t * 7.3) * .0007];
+  const k1 = eInOut(t / T.mix1), k2 = eInOut((t - T.push) / (T.end - T.push));
+  const s = lerp(1.0, 1.06, k1) * lerp(1, 1.55, k2);
+  const fx = lerp(.5, .615, k2) + sway[0], fy = lerp(.47, .37, k2) + sway[1];
+  return [s, fx, fy];
+}
+
+function sunGlow(t) {   // quyosh nuri biroz "nafas oladi" (ob-havo bir xil qoladi)
+  X.save(); X.globalCompositeOperation = 'screen';
+  const a = .13 + .04 * Math.sin(t * 1.7) + .025 * Math.sin(t * 4.3);
+  const g = X.createRadialGradient(W * .86, H * .42, 10, W * .86, H * .42, W * .55);
+  g.addColorStop(0, `rgba(255,200,130,${a})`); g.addColorStop(1, 'rgba(255,170,100,0)');
+  X.fillStyle = g; X.fillRect(0, 0, W, H);
+  X.restore();
+}
+
+function dust(t) {   // havodagi mayda zarralar quyosh nurida
+  X.save(); X.globalCompositeOperation = 'screen';
+  for (let i = 0; i < 46; i++) {
+    const x = ((hash(i) * W + t * (8 + hash(i + 9) * 14)) % W);
+    const y = (hash(i + 3) * H + Math.sin(t * .6 + i) * 18 - t * (3 + hash(i + 5) * 5) + H) % H;
+    const r = 1 + hash(i + 7) * 2.2, a = .12 + .22 * (0.5 + 0.5 * Math.sin(t * 1.5 + i * 2.1));
+    X.fillStyle = `rgba(255,225,180,${a})`; X.beginPath(); X.arc(x, y, r, 0, 7); X.fill();
+  }
+  X.restore();
+}
+
+function grade(t, sad) {   // 2-qismda biroz sovuqroq va qorong'iroq chetlar
+  if (sad > 0) {
+    X.save(); X.globalCompositeOperation = 'multiply';
+    X.fillStyle = `rgba(200,205,230,${.22 * sad})`; X.fillRect(0, 0, W, H); X.restore();
+  }
+  const v = X.createRadialGradient(W / 2, H / 2, H * .35, W / 2, H / 2, W * .72);
+  v.addColorStop(0, 'rgba(0,0,0,0)'); v.addColorStop(1, `rgba(0,0,0,${.38 + .22 * sad})`);
+  X.fillStyle = v; X.fillRect(0, 0, W, H);
+  X.save(); X.globalAlpha = .035;     // yengil plyonka donachalari
+  for (let i = 0; i < 260; i++) { X.fillStyle = hash(i + Math.floor(t * 30) * 13.1) > .5 ? '#fff' : '#000'; X.fillRect(hash(i * 3.7 + t) * W, hash(i * 5.3 + t * 1.3) * H, 2, 2); }
+  X.restore();
+}
+
+window.render = function (t) {
+  X.fillStyle = '#000'; X.fillRect(0, 0, W, H);
+  const [s, fx, fy] = cam(t);
+  const mix = eInOut((t - T.mix0) / (T.mix1 - T.mix0));
+  shot(IMG.a, s, fx, fy, 1);
+  shot(IMG.b, s, fx, fy, mix);
+  sunGlow(t);
+  dust(t);
+  grade(t, mix);
+  let black = 0;
+  if (t < T.fadeIn) black = 1 - t / T.fadeIn;
+  if (t > T.out) black = clamp((t - T.out) / (T.end - T.out - .1));
+  if (black > 0) { X.fillStyle = `rgba(0,0,0,${black})`; X.fillRect(0, 0, W, H); }
+};
+
+window.ready = async () => {
+  await Promise.all(['a', 'b'].map((k) => new Promise((ok, bad) => { const im = new Image(); im.onload = () => { IMG[k] = im; ok(); }; im.onerror = bad; im.src = `img/${k}.jpg`; })));
+  window.render(0);
+};
+</script>
+</body></html>
